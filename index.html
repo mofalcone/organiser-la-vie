@@ -164,6 +164,9 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 </div></div>
 <div class="sheet-bg" id="sheet-pr" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pr-t">
   <h3 id="pr-t"></h3><div class="sub" id="pr-etat" style="margin:0;font-size:14px"></div>
+  <div><div class="sub" style="margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between"><span>Étapes <span id="et-n"></span></span><a href="#" id="et-ajout" style="color:var(--gold)">+ Ajouter une étape</a></div>
+    <ul id="et-l" style="margin:0;gap:8px"></ul>
+    <div id="et-form" hidden class="row" style="margin-top:8px"><input id="et-titre" maxlength="200" placeholder="Nouvelle étape"><button class="mini" id="et-ok" style="height:44px">Ajouter</button></div></div>
   <div id="pr-conv"></div>
   <div><div class="sub" style="margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between"><span>Équipe du projet</span><a href="#" id="eq-ajout" style="color:var(--gold)">+ Ajouter une personne</a></div>
     <ul id="eq-l" style="margin:0"></ul>
@@ -207,7 +210,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "24";
+const VERSION = "25";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -233,7 +236,7 @@ async function tour(){
     sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia,conversation,revu_le,maj_le").is("confie_a",null).eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
     sb.from("projets").select("id,titre,planete,statut,machine,prochaine_etape,conversation,nature,minutes_par_passage,minutes_estimees").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
     sb.from("taches").select("id,titre,planete,echeance,projet_id,projet:projets(titre,confie_a)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
-    sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu,lien").not("statut","in","(termine,abandonne)").order("cree_le"),
+    sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu,lien,projet_id").not("statut","in","(termine,abandonne)").order("cree_le"),
     sb.from("projets").select("id,titre,planete,confie_a").not("confie_a","is",null).not("statut","in","(accompli,arrete,abandonne)"),
     sb.from("planetes").select("id,nom,cle,couleur,ordre").order("ordre"),
     sb.from("projets").select("id,titre,planete,famille,termine_le").eq("statut","accompli").order("termine_le",{ascending:false,nullsFirst:false}).limit(200),
@@ -297,7 +300,7 @@ function rendre(){
   const ST = {en_attente:["#6B7385","En attente · votre IA passe toutes les 2 heures, de 8 h à 22 h",""],en_cours:["var(--gold)","s'en occupe","live"],a_valider:["var(--green)","Prête · à relire",""]};
   document.getElementById("file").innerHTML = fil.length ? fil.map(x => { const s = ST[x.statut]||["#6B7385",x.statut,""];
     const sous = x.statut==="en_cours" ? `${esc(x.ia||"Votre IA")} ${s[1]}${x.pris_le?" · pris en charge le "+esc(quand(x.pris_le)):""}` : x.statut==="a_valider" ? `${s[1]}${x.compte_rendu?" · "+esc(x.compte_rendu):""}` : s[1];
-    const act = x.statut==="a_valider" ? `${x.lien && /^https:\/\//.test(x.lien) ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}<button class="mini" data-valider="${esc(x.id)}">C'est bon</button>` : x.statut==="en_attente" ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" title="Traiter tout de suite dans une conversation Claude" href="https://claude.ai/new?q=${encodeURIComponent(`Prends en charge tout de suite la demande « ${x.texte} » de ma file Organiser la vie : appelle prendre_demande (demande_id ${x.id}), fais le travail, puis rends compte avec terminer_demande.`)}">Maintenant</a><button class="mini plus" aria-label="Abandonner cette demande" title="Abandonner" data-abandon-dem="${esc(x.id)}">✕</button>` : "";
+    const act = x.statut==="a_valider" ? `${x.projet_id ? `<button class="mini" data-ouvrir="${esc(x.projet_id)}">Voir le projet</button>` : ""}${x.lien && /^https:\/\//.test(x.lien) ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}<button class="mini" data-valider="${esc(x.id)}">C'est bon</button>` : x.statut==="en_attente" ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" title="Traiter tout de suite dans une conversation Claude" href="https://claude.ai/new?q=${encodeURIComponent(`Prends en charge tout de suite la demande « ${x.texte} » de ma file Organiser la vie : appelle prendre_demande (demande_id ${x.id}), fais le travail, puis rends compte avec terminer_demande.`)}">Maintenant</a><button class="mini plus" aria-label="Abandonner cette demande" title="Abandonner" data-abandon-dem="${esc(x.id)}">✕</button>` : "";
     return `<li><span class="dot ${s[2]}" style="background:${s[0]};margin-top:6px"></span><div class="t"><b>${esc(x.texte)}</b><span style="white-space:pre-line">${sous}</span></div>${pill(x.planete)}${act}</li>`; }).join("") : `<div class="empty">Dictez une envie en haut de la page : vos IA la prendront en charge.</div>`;
   document.getElementById("maj").textContent = "Mis à jour à " + d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
   dessinerSysteme(); dessinerBrief(); majLienTri();
@@ -395,6 +398,15 @@ document.addEventListener("click", async e => {
   if (e.target.id==="pr-ia"){ await faireAvancer(); return; }
   if (e.target.id==="eq-ajout"){ e.preventDefault(); const f = document.getElementById("eq-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("eq-nom").focus(); return; }
   if (e.target.id==="eq-ok"){ await ajouterPersonne(); return; }
+  if (e.target.id==="et-ajout"){ e.preventDefault(); const f = document.getElementById("et-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("et-titre").focus(); return; }
+  if (e.target.id==="et-ok"){ const t = document.getElementById("et-titre").value.trim(); if (!t) return;
+    const r = await sb.from("taches").insert({ titre:t, projet_id:projetOuvert.id, planete:projetOuvert.planete, statut:"a_faire" }); if (r.error) { toast("Impossible pour l'instant."); return; }
+    document.getElementById("et-titre").value = ""; chargerEtapes(); return; }
+  const ce = e.target.closest("[data-etape]"); if (ce){ const fait = ce.dataset.fait === "1";
+    await sb.from("taches").update({ statut: fait ? "a_faire" : "fait", maj_le:new Date().toISOString() }).eq("id", ce.dataset.etape); chargerEtapes(); charger(); return; }
+  const ia = e.target.closest("[data-etape-ia]"); if (ia){ const t = ia.dataset.etapeIa;
+    const r = await sb.from("demandes").insert({ texte:`Faire avancer « ${projetOuvert.titre} » : ${t}${projetOuvert.conversation ? " (discussion d'origine : " + projetOuvert.conversation + ")" : ""}`.slice(0,500), planete:projetOuvert.planete, projet_id:projetOuvert.id });
+    toast(r.error ? "Impossible pour l'instant." : "Étape confiée à votre IA."); if (!r.error) charger(); return; }
   if (e.target.id==="pr-min-ok"){ const v = parseInt(document.getElementById("pr-min").value, 10);
     const r = await sb.from("projets").update({ minutes_par_passage: Number.isFinite(v) ? Math.max(0, Math.min(1440, v)) : null, minutes_estimees:false }).eq("id", projetOuvert.id);
     if (r.error) toast("Impossible pour l'instant."); else { document.getElementById("pr-min-note").textContent = ""; toast("Temps enregistré."); charger(); } return; }
@@ -504,7 +516,7 @@ function ouvrirProjet(id){ const p = [...data.chantiers, ...data.automatisations
   document.getElementById("pr-etat").textContent = [p.planete, der, p.prochaine_etape ? "Prochaine étape : " + p.prochaine_etape : ""].filter(Boolean).join(" · ");
   const circ = data.automatisations.some(a => a.id === p.id && a.nature !== "service"); document.getElementById("pr-temps").hidden = !circ;
   if (circ) { document.getElementById("pr-min").value = p.minutes_par_passage ?? ""; document.getElementById("pr-min-note").textContent = p.minutes_estimees ? "estimation à confirmer" : ""; }
-  dessinerConversation(); document.getElementById("eq-form").hidden = true; chargerEquipe(); chargerPartage(); document.getElementById("sheet-pr").hidden = false; }
+  dessinerConversation(); document.getElementById("eq-form").hidden = true; document.getElementById("et-form").hidden = true; chargerEtapes(); chargerEquipe(); chargerPartage(); document.getElementById("sheet-pr").hidden = false; }
 function dessinerConversation(){ const p = projetOuvert, z = document.getElementById("pr-conv");
   z.innerHTML = p.conversation
     ? `<button class="claude" id="pr-reprendre" style="width:100%">Reprendre dans la discussion Claude</button><div class="sub" style="margin:6px 0 0;font-size:12.5px">La demande est copiée : collez-la dans la discussion qui s'ouvre. <a href="#" id="pr-lien-changer" style="color:var(--mut2)">Changer de discussion</a></div>`
@@ -572,6 +584,14 @@ async function ajouterPersonne(){ const nom = document.getElementById("eq-nom").
     for (const k of ["eq-nom","eq-role","eq-mail","eq-tel"]) document.getElementById(k).value = "";
     document.getElementById("eq-form").hidden = true; toast(nom + " rejoint le projet."); chargerEquipe();
   } catch { toast("Impossible pour l'instant."); } }
+// Étapes d'un projet (tâches) : cocher, ajouter, confier une étape à l'IA.
+async function chargerEtapes(){ const id = projetOuvert.id;
+  const { data:l } = await sb.from("taches").select("id,titre,statut,echeance").eq("projet_id", id).neq("statut","abandonne").order("cree_le");
+  if (projetOuvert?.id !== id) return; const t = l || [], faites = t.filter(x => x.statut === "fait").length;
+  document.getElementById("et-n").textContent = t.length ? `· ${faites}/${t.length}` : "";
+  document.getElementById("et-l").innerHTML = t.length ? t.map(x => { const fait = x.statut === "fait";
+    return `<li style="align-items:center"><button class="act" style="background:${fait?"var(--green)":"transparent"};color:${fait?"#0B0E14":"var(--txt)"}" data-etape="${esc(x.id)}" data-fait="${fait?1:0}" aria-label="${fait?"Rouvrir":"Marquer fait"} : ${esc(x.titre)}">${fait?"✓":""}</button><div class="t"><b style="font-weight:500;${fait?"text-decoration:line-through;color:var(--mut)":""}">${esc(x.titre)}</b>${x.statut==="vous_attend"?`<span style="color:var(--gold)">vous attend${x.echeance?" · "+esc(echeance(x.echeance)):""}</span>`:x.echeance?`<span>${esc(echeance(x.echeance))}</span>`:""}</div>${fait?"":`<button class="mini" style="height:34px" data-etape-ia="${esc(x.titre)}" title="Confier cette étape à votre IA">IA</button>`}</li>`; }).join("")
+    : `<div class="empty" style="margin:0">Pas encore d'étapes. Ajoutez-en, ou dictez votre envie : votre IA proposera les étapes.</div>`; }
 // Partage : lien d'invitation (fonction olv-invitation) et mots laissés par l'équipe.
 async function chargerPartage(){ const id = projetOuvert.id;
   const [iv, mo] = await Promise.all([sb.from("invitations").select("id").eq("projet_id", id).eq("revoque", false).gt("expire_le", new Date().toISOString()),
