@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B0E14">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Projet partagé · Organiser la vie</title>
+<style>
+:root{--bg:#0B0E14;--card:#131823;--line:#1F2532;--line2:#2A3242;--txt:#EEF1F6;--mut:#9AA3B2;--mut2:#B9C1CE;--gold:#F5B544;--green:#5BD08A}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:640px;margin:0 auto;padding:28px 20px 48px;display:flex;flex-direction:column;gap:20px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:13px}
+.sun{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#FFF1C9,#FFC75A 45%,#E08A12);box-shadow:0 0 20px rgba(245,181,68,.45)}
+h1{margin:0;font-size:28px;letter-spacing:-.02em;font-weight:650}
+.sub{margin:6px 0 0;color:var(--mut2);font-size:15px;line-height:1.45}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px}
+h2{margin:0 0 10px;font-size:15px}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.4}
+li small{display:block;color:var(--mut);font-size:12.5px}
+.dot{width:9px;height:9px;border-radius:50%;margin-top:6px;flex:none}
+input,textarea{width:100%;border-radius:12px;border:1px solid var(--line2);background:#0F131C;color:var(--txt);padding:11px 12px;font:inherit;font-size:15px}
+textarea{min-height:90px;resize:vertical}
+button{height:46px;padding:0 18px;border-radius:14px;border:none;background:linear-gradient(180deg,#FFD27A,#F5B544);color:#1A1408;font-weight:700;font:inherit;font-weight:700;cursor:pointer}
+form{display:flex;flex-direction:column;gap:10px}
+.mut{color:var(--mut);font-size:13px}
+.err{background:#1C1414;border:1px solid #5A2E2E;color:#FFC9C9;padding:14px 16px;border-radius:12px}
+footer{color:var(--mut);font-size:12.5px;line-height:1.5}
+footer a{color:var(--gold)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><div class="sun" aria-hidden="true"></div>Organiser la vie · projet partagé</div>
+  <div id="charge" class="mut">Chargement…</div>
+  <div id="erreur" class="err" hidden></div>
+  <div id="vue" hidden style="display:contents">
+    <div><h1 id="titre"></h1><p class="sub" id="etat"></p></div>
+    <section><h2>Les tâches</h2><ul id="taches"></ul></section>
+    <section><h2>Laisser un mot</h2>
+      <form id="mot">
+        <input id="auteur" maxlength="80" required placeholder="Votre prénom" autocomplete="given-name">
+        <textarea id="texte" maxlength="1000" required placeholder="Une information, une question, une date…"></textarea>
+        <button type="submit">Envoyer</button>
+        <div class="mut" id="mot-msg" role="status"></div>
+      </form>
+    </section>
+    <section id="bloc-mots"><h2>Les derniers mots</h2><ul id="mots"></ul></section>
+    <footer>Vous voyez uniquement ce projet, partagé par <span id="de">son auteur</span>. Rien d'autre de son organisation n'est visible.<br>
+      Vous aussi, vous voulez y voir clair dans vos projets ? <a href="../">Découvrir Organiser la vie</a></footer>
+  </div>
+</div>
+<script src="../config.js"></script>
+<script>
+const j = location.hash.slice(1);
+const API = OLV.url + "/functions/v1/olv-invitation";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const MOIS = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+const date = iso => { const m = String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]} ${MOIS[+m[2]-1]}` : ""; };
+const ST = { a_faire:["#6B7385","à faire"], en_cours:["var(--gold)","en cours"], vous_attend:["var(--gold)","en attente"], fait:["var(--green)","fait"] };
+function erreur(m){ document.getElementById("charge").hidden = true; const e = document.getElementById("erreur"); e.textContent = m; e.hidden = false; }
+async function charger(){
+  if (!j) return erreur("Ce lien est incomplet.");
+  try {
+    const r = await fetch(API + "/voir?j=" + encodeURIComponent(j), { headers:{ apikey: OLV.key } }); const d = await r.json();
+    if (!r.ok) return erreur(d.erreur || "Ce lien n'est plus valable.");
+    document.getElementById("titre").textContent = d.projet.titre;
+    document.getElementById("etat").textContent = [d.projet.statut === "accompli" ? "Projet terminé" : "", d.projet.prochaine_etape ? "Prochaine étape : " + d.projet.prochaine_etape : "", d.projet.echeance ? "Échéance : " + date(d.projet.echeance) : ""].filter(Boolean).join(" · ");
+    if (d.de) document.getElementById("de").textContent = d.de;
+    document.getElementById("taches").innerHTML = d.taches.length ? d.taches.map(t => { const s = ST[t.statut] || ["#6B7385", t.statut];
+      return `<li><span class="dot" style="background:${s[0]}"></span><div>${esc(t.titre)}<small>${esc([s[1], t.echeance ? "pour le " + date(t.echeance) : ""].filter(Boolean).join(" · "))}</small></div></li>`; }).join("") : `<li class="mut">Aucune tâche pour l'instant.</li>`;
+    document.getElementById("mots").innerHTML = d.mots.map(m => `<li><div><b>${esc(m.auteur)}</b> <span class="mut">· ${esc(date(m.cree_le))}</span><br>${esc(m.texte)}</div></li>`).join("");
+    document.getElementById("bloc-mots").hidden = !d.mots.length;
+    document.getElementById("charge").hidden = true; document.getElementById("vue").hidden = false;
+  } catch { erreur("Impossible de charger le projet pour l'instant."); }
+}
+try { document.getElementById("auteur").value = localStorage.getItem("olv-auteur") || ""; } catch {}
+document.getElementById("mot").addEventListener("submit", async e => { e.preventDefault();
+  const m = document.getElementById("mot-msg"), auteur = document.getElementById("auteur").value.trim(), texte = document.getElementById("texte").value.trim();
+  if (!auteur || !texte) return; m.textContent = "Envoi…";
+  try { const r = await fetch(API + "/commenter", { method:"POST", headers:{ "Content-Type":"application/json", apikey: OLV.key }, body: JSON.stringify({ j, auteur, texte }) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.erreur);
+    try { localStorage.setItem("olv-auteur", auteur); } catch {}
+    document.getElementById("texte").value = ""; m.textContent = "Merci, votre mot est transmis."; charger();
+  } catch (err) { m.textContent = "Envoi impossible : " + (err.message || "réessayez plus tard."); } });
+charger();
+</script>
+</body>
+</html>

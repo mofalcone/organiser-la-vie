@@ -172,6 +172,10 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
       <datalist id="eq-connus"></datalist>
       <div class="row"><span class="sub" style="margin:0;font-size:12px;flex:1">Jamais de patient ici : l'équipe sert aux projets, pas au suivi médical.</span><button class="mini" id="eq-ok" style="height:44px">Ajouter</button></div>
     </div></div>
+  <div><div class="sub" style="margin:0 0 6px;font-size:13px">Partager ce projet</div>
+    <div class="row"><button class="mini" id="inv-creer" style="height:44px">Envoyer un lien d'invitation</button><span class="sub" id="inv-etat" style="margin:0;font-size:12.5px;align-self:center"></span></div>
+    <div class="sub" style="margin:6px 0 0;font-size:12px">La personne voit uniquement ce projet (étape, tâches) et peut vous laisser un mot. Lien valable 60 jours.</div></div>
+  <div id="mots-bloc" hidden><div class="sub" style="margin:0 0 6px;font-size:13px">Mots de l'équipe</div><ul id="mots-l" style="margin:0"></ul></div>
   <div class="row"><button class="mini" id="pr-ia" style="height:44px">Faire avancer par mon IA</button><button class="mini" id="pr-nouv" style="height:44px">Nouvelle conversation</button></div>
   <div class="row"><button class="mini" id="pr-reclasser" style="height:44px">Reclasser…</button><button class="mini" id="pr-fermer" style="height:44px;margin-left:auto">Fermer</button></div>
 </div></div>
@@ -186,7 +190,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "18";
+const VERSION = "19";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -208,7 +212,7 @@ let data = null, filtre = null;
 const toast = m => { const t = document.getElementById("toast"); t.textContent = m; t.classList.add("on"); setTimeout(()=>t.classList.remove("on"), 2200); };
 async function tour(){
   const depuis = new Date(Date.now() - 90*864e5).toISOString();
-  const [c,a,t,f,g,pz,ac,tf] = await Promise.all([
+  const [c,a,t,f,g,pz,ac,tf,cm] = await Promise.all([
     sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia,conversation").is("confie_a",null).eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
     sb.from("projets").select("id,titre,planete,statut,machine,prochaine_etape,conversation,nature").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
     sb.from("taches").select("id,titre,planete,echeance,projet_id,projet:projets(titre,confie_a)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
@@ -216,15 +220,16 @@ async function tour(){
     sb.from("projets").select("id,titre,planete,confie_a").not("confie_a","is",null).not("statut","in","(accompli,arrete,abandonne)"),
     sb.from("planetes").select("id,nom,cle,couleur,ordre").order("ordre"),
     sb.from("projets").select("id,titre,planete,famille,termine_le").eq("statut","accompli").order("termine_le",{ascending:false,nullsFirst:false}).limit(200),
-    sb.from("taches").select("id,titre,planete,maj_le,projet:projets(titre)").eq("statut","fait").gte("maj_le",depuis).order("maj_le",{ascending:false}).limit(200)]);
-  for (const r of [c,a,t,f,g,pz,ac,tf]) if (r.error) throw r.error;
+    sb.from("taches").select("id,titre,planete,maj_le,projet:projets(titre)").eq("statut","fait").gte("maj_le",depuis).order("maj_le",{ascending:false}).limit(200),
+    sb.from("commentaires").select("id,auteur,projet_id,projet:projets(titre,planete)").eq("lu",false).limit(20)]);
+  for (const r of [c,a,t,f,g,pz,ac,tf,cm]) if (r.error) throw r.error;
   if (!pz.data.length){ await sb.from("planetes").insert(DEPART.map(([n,c],i)=>({nom:n,cle:cleP(n),couleur:c,ordre:i+1}))); return tour(); }
   window.__planetes = pz.data;
   const ids = a.data.map(x=>x.id), der = {};
   if (ids.length){ const {data:ps} = await sb.from("passages").select("projet_id,quand,resultat,detail").in("projet_id",ids).order("quand",{ascending:false});
     for (const x of ps||[]) if(!der[x.projet_id]) der[x.projet_id] = [parisIso(x.quand),x.resultat,x.detail].filter(Boolean).join(" · "); }
   return { chantiers:c.data, automatisations:a.data.map(x=>({...x,dernier_passage:der[x.id]||null})),
-    vous_attend:t.data.filter(x=>!x.projet?.confie_a).map(x=>({id:x.id,projet_id:x.projet_id,titre:x.titre,planete:x.planete,echeance:x.echeance,projet:x.projet?.titre??null})), file_des_ia:f.data, confies:g.data, planetes:pz.data, accomplis:ac.data.map(x=>({...x, maj_le:x.termine_le})), faits:tf.data };
+    vous_attend:t.data.filter(x=>!x.projet?.confie_a).map(x=>({id:x.id,projet_id:x.projet_id,titre:x.titre,planete:x.planete,echeance:x.echeance,projet:x.projet?.titre??null})), file_des_ia:f.data, confies:g.data, planetes:pz.data, accomplis:ac.data.map(x=>({...x, maj_le:x.termine_le})), faits:tf.data, motsNonLus:cm.data };
 }
 // Affiche les horodatages en heure de Paris.
 function parisIso(ts){ const d=new Date(ts); const p=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d); return p.replace(" ","T"); }
@@ -323,11 +328,12 @@ function dessinerBrief(){
     items.push({ o:-100, c:"var(--red)", t:`${a.titre} : en échec`, s:`Dernier passage le ${quand(qd)}`, p:a.planete }); }
   for (const x of [...data.vous_attend, ...data.chantiers]) if (x.echeance && jours(x.echeance) <= 7)
     items.push({ o:jours(x.echeance), c:"var(--gold)", t:x.titre, s:[x.projet, echeance(x.echeance)].filter(Boolean).join(" · "), p:x.planete });
+  for (const m of data.motsNonLus || []) items.push({ o:-50, c:"var(--gold)", t:`Nouveau mot de ${m.auteur}`, s:m.projet?.titre || "", p:m.projet?.planete, ouvrir:m.projet_id });
   for (const d of data.file_des_ia) if (d.statut === "a_valider") items.push({ o:50, c:"var(--green)", t:`À relire : ${d.texte}`, s:d.compte_rendu||"", p:d.planete });
   items.sort((a,b) => a.o - b.o);
   const vus = new Set(), l = items.filter(x => !vus.has(x.t) && vus.add(x.t)).slice(0, 5);
   document.getElementById("n-brief").textContent = l.length || "";
-  document.getElementById("brief-l").innerHTML = l.length ? l.map(x => `<li><span class="dot" style="background:${x.c};margin-top:6px"></span><div class="t"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></div>${pill(x.p)}</li>`).join("")
+  document.getElementById("brief-l").innerHTML = l.length ? l.map(x => `<li><span class="dot" style="background:${x.c};margin-top:6px"></span><div class="t"><b ${x.ouvrir?`class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(x.ouvrir)}"`:""}>${esc(x.t)}</b><span>${esc(x.s)}</span></div>${pill(x.p)}</li>`).join("")
     : `<div class="empty">Rien d'urgent cette semaine. Gardez ce temps pour vous.</div>`;
 }
 window.addEventListener("resize", () => { if (data) dessinerSysteme(); });
@@ -365,6 +371,8 @@ document.addEventListener("click", async e => {
   if (e.target.id==="pr-ia"){ await faireAvancer(); return; }
   if (e.target.id==="eq-ajout"){ e.preventDefault(); const f = document.getElementById("eq-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("eq-nom").focus(); return; }
   if (e.target.id==="eq-ok"){ await ajouterPersonne(); return; }
+  if (e.target.id==="inv-creer"){ await inviter(); return; }
+  if (e.target.id==="inv-couper"){ e.preventDefault(); await sb.from("invitations").update({ revoque:true }).eq("projet_id", projetOuvert.id).eq("revoque", false); toast("Liens désactivés."); chargerPartage(); return; }
   const rt = e.target.closest("[data-retirer-pers]"); if (rt){ await sb.from("projet_personnes").delete().eq("projet_id", projetOuvert.id).eq("personne_id", rt.dataset.retirerPers); chargerEquipe(); return; }
   if (e.target.id==="pr-reclasser"){ document.getElementById("sheet-pr").hidden = true; const b = document.createElement("button"); b.dataset.reclasser = projetOuvert.id; document.body.appendChild(b); b.click(); b.remove(); return; }
   if (e.target.id==="copier-consigne"){ e.preventDefault();
@@ -462,7 +470,7 @@ function ouvrirProjet(id){ const p = [...data.chantiers, ...data.automatisations
   document.getElementById("pr-t").textContent = p.titre;
   const der = p.dernier_passage ? (() => { const [qd,res,...det] = p.dernier_passage.split(" · "); return `Dernier passage : ${res==="echec"?"échec":res==="reussi"?"réussi":"rien à faire"} le ${quand(qd)}${det.length?" ("+det.join(" · ")+")":""}`; })() : "";
   document.getElementById("pr-etat").textContent = [p.planete, der, p.prochaine_etape ? "Prochaine étape : " + p.prochaine_etape : ""].filter(Boolean).join(" · ");
-  dessinerConversation(); document.getElementById("eq-form").hidden = true; chargerEquipe(); document.getElementById("sheet-pr").hidden = false; }
+  dessinerConversation(); document.getElementById("eq-form").hidden = true; chargerEquipe(); chargerPartage(); document.getElementById("sheet-pr").hidden = false; }
 function dessinerConversation(){ const p = projetOuvert, z = document.getElementById("pr-conv");
   z.innerHTML = p.conversation
     ? `<button class="claude" id="pr-reprendre" style="width:100%">Reprendre dans la discussion Claude</button><div class="sub" style="margin:6px 0 0;font-size:12.5px">La demande est copiée : collez-la dans la discussion qui s'ouvre. <a href="#" id="pr-lien-changer" style="color:var(--mut2)">Changer de discussion</a></div>`
@@ -530,6 +538,23 @@ async function ajouterPersonne(){ const nom = document.getElementById("eq-nom").
     for (const k of ["eq-nom","eq-role","eq-mail","eq-tel"]) document.getElementById(k).value = "";
     document.getElementById("eq-form").hidden = true; toast(nom + " rejoint le projet."); chargerEquipe();
   } catch { toast("Impossible pour l'instant."); } }
+// Partage : lien d'invitation (fonction olv-invitation) et mots laissés par l'équipe.
+async function chargerPartage(){ const id = projetOuvert.id;
+  const [iv, mo] = await Promise.all([sb.from("invitations").select("id").eq("projet_id", id).eq("revoque", false).gt("expire_le", new Date().toISOString()),
+    sb.from("commentaires").select("id,auteur,texte,cree_le,lu").eq("projet_id", id).order("cree_le", { ascending:false }).limit(20)]);
+  if (projetOuvert?.id !== id) return; const n = (iv.data||[]).length;
+  document.getElementById("inv-etat").innerHTML = n ? `${n} lien${n>1?"s":""} actif${n>1?"s":""} · <a href="#" id="inv-couper" style="color:var(--mut2)">désactiver</a>` : "";
+  const m = mo.data || []; document.getElementById("mots-bloc").hidden = !m.length;
+  document.getElementById("mots-l").innerHTML = m.map(x => `<li><span class="dot" style="background:${x.lu?"#6B7385":"var(--gold)"};margin-top:6px"></span><div class="t"><b>${esc(x.auteur)}</b><span style="white-space:pre-line;color:var(--mut2)">${esc(x.texte)}</span><span>${esc(quand(parisIso(x.cree_le)))}</span></div></li>`).join("");
+  const nonLus = m.filter(x => !x.lu).map(x => x.id); if (nonLus.length) { await sb.from("commentaires").update({ lu:true }).in("id", nonLus); charger(); } }
+async function inviter(){ const { data:{ session } } = await sb.auth.getSession(); if (!session) return;
+  try { const r = await fetch(OLV.url + "/functions/v1/olv-invitation/creer", { method:"POST", headers:{ "Content-Type":"application/json", apikey:OLV.key, Authorization:"Bearer " + session.access_token }, body: JSON.stringify({ projet_id: projetOuvert.id }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.erreur);
+    const texte = `Je vous partage « ${projetOuvert.titre} » : vous y verrez l'avancement et pourrez me laisser un mot.`;
+    if (navigator.share) { try { await navigator.share({ title: projetOuvert.titre, text: texte, url: j.lien }); } catch {} }
+    else { try { await navigator.clipboard.writeText(texte + " " + j.lien); toast("Lien copié : collez-le dans un mail, un SMS ou WhatsApp."); } catch { prompt("Lien d'invitation :", j.lien); } }
+    chargerPartage();
+  } catch { toast("Impossible de créer le lien pour l'instant."); } }
 // Préremplir mail et téléphone quand on choisit une personne connue.
 document.getElementById("eq-nom").addEventListener("change", e => { const p = connus.find(x => cleP(x.nom) === cleP(e.target.value)); if (!p) return;
   if (p.email) document.getElementById("eq-mail").value = p.email; if (p.telephone) document.getElementById("eq-tel").value = p.telephone; });
