@@ -368,7 +368,7 @@ li.ouvrable{cursor:pointer}li.ouvrable .chev{color:var(--mut);font-size:22px;lin
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "37";
+const VERSION = "38";
 // Nouvelle version : rechargement automatique (jamais pendant qu'une fiche est ouverte).
 function verifierVersion(){ fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => {
   if (v.version === VERSION) return; const ouverte = [...document.querySelectorAll(".sheet-bg")].some(x => !x.hidden);
@@ -718,7 +718,7 @@ function dessinerConversation(){ const p = projetOuvert, z = document.getElement
   z.innerHTML = p.conversation
     ? `<button class="claude" id="pr-reprendre" style="width:100%">Reprendre dans la discussion Claude</button><div class="sub" style="margin:6px 0 0;font-size:12.5px">La demande est copiée : collez-la dans la discussion qui s'ouvre. <a href="#" id="pr-lien-changer" style="color:var(--mut2)">Changer de discussion</a></div>`
     : `<div class="sub" style="margin:0 0 6px;font-size:13px">Discussion Claude de ce sujet : ouvrez-la dans Claude, copiez son adresse (claude.ai/chat/…) et collez-la ici, une seule fois.</div><div class="row"><input id="pr-lien" inputmode="url" placeholder="https://claude.ai/chat/…"><button class="mini" id="pr-lien-ok" style="height:44px">Enregistrer</button></div>`; }
-const COMPTE_RENDU = (p) => `\n\nQuand on aura avancé, mets à jour ma tour de contrôle « Organiser la vie » (connecteur Organiser_la_vie ; projet_id ${p.id}) : lire_projet pour voir les étapes ; mettre_a_jour_tache (statut « fait ») pour chaque étape terminée ; declarer_tache (projet_id) pour une nouvelle étape décidée ensemble ; mettre_a_jour_projet avec la prochaine étape. N'y mets ni nom de patient ni donnée de santé.`;
+const COMPTE_RENDU = (p) => `\n\nQuand on aura avancé, mets à jour ma tour de contrôle « Organiser la vie » (connecteur Organiser_la_vie ; projet_id ${p.id}) : lire_projet pour voir les étapes ; mettre_a_jour_tache (statut « fait », avec une note d'une phrase : la réponse obtenue ou ce qui a été fait) pour chaque étape terminée ; noter pour une information utile sans changer de statut ; declarer_tache (projet_id) pour une nouvelle étape décidée ensemble ; mettre_a_jour_projet avec la prochaine étape. N'y mets ni nom de patient ni donnée de santé.`;
 function texteReprise(p, etape){ const der = p.dernier_passage ? " Dernier passage : " + p.dernier_passage.split(" · ").slice(1).join(", ") + "." : "";
   const relier = p.conversation ? "" : `\n\nAvant tout, retrouve dans mes anciennes conversations (conversation_search) celle où ce sujet a été traité, appuie-toi sur son contenu, et relie-la au projet avec mettre_a_jour_projet (projet_id ${p.id}, conversation = son adresse https://claude.ai/chat/…) pour que la prochaine fois j'y retourne directement.`;
   if (etape) return `On reprend « ${p.titre} », étape : « ${etape.titre} » (tache_id ${etape.id}).${relier}${COMPTE_RENDU(p)}`;
