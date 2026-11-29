@@ -133,7 +133,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 
 <div class="grid">
   <section class="panel attn" aria-label="Vous attend"><h2>Vous attend <small id="n-attend"></small></h2><ul id="attend"></ul></section>
-  <section class="panel" aria-label="En service"><h2>En service · ça tourne seul <small id="n-auto"></small></h2><ul id="auto"></ul></section>
+  <section class="panel" aria-label="En service"><h2>Circuits en service <small id="n-auto"></small></h2><ul id="auto"></ul></section>
   <section class="panel" aria-label="Chantiers"><h2>Chantiers · ce qui se construit <small id="n-chant"></small></h2><ul id="chant"></ul></section>
   <section class="panel" aria-label="À faire par vos IA"><h2>À faire par vos IA <small id="n-file"></small></h2><ul id="file"></ul></section>
 </div>
@@ -170,7 +170,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "11";
+const VERSION = "12";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -193,7 +193,7 @@ const toast = m => { const t = document.getElementById("toast"); t.textContent =
 async function tour(){
   const [c,a,t,f,g,pz] = await Promise.all([
     sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia,conversation").is("confie_a",null).eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
-    sb.from("projets").select("id,titre,planete,statut,machine,prochaine_etape,conversation").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
+    sb.from("projets").select("id,titre,planete,statut,machine,prochaine_etape,conversation,nature").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
     sb.from("taches").select("id,titre,planete,echeance,projet_id,projet:projets(titre,confie_a)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
     sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu").neq("statut","termine").order("cree_le"),
     sb.from("projets").select("id,titre,planete,confie_a").not("confie_a","is",null).not("statut","in","(accompli,arrete,abandonne)"),
@@ -231,10 +231,14 @@ function rendre(){
   document.getElementById("attend").innerHTML = att.length ? att.map(t => `<li><span class="dot" style="background:var(--gold);margin-top:6px"></span><div class="t"><b class="${t.projet_id?"ouvrir":""}" ${t.projet_id?`role="button" tabindex="0" data-ouvrir="${esc(t.projet_id)}"`:""}>${esc(t.titre)}</b><span>${esc([t.projet, echeance(t.echeance)].filter(Boolean).join(" · "))}</span></div>${pill(t.planete)}<button class="mini" data-fait="${esc(t.id)}">C'est fait</button>${t.projet_id ? `<button class="mini plus" aria-label="Reclasser" data-reclasser="${esc(t.projet_id)}">⋯</button>` : ""}</li>`).join("") : `<div class="empty">Rien pour l'instant. Profitez-en.</div>`;
   // automatisations
   document.getElementById("n-auto").textContent = aut.length ? `${aut.length}${pannes.length?` · ${pannes.length} en échec`:""}` : "";
-  document.getElementById("auto").innerHTML = aut.length ? aut.map(a => { const dp = a.dernier_passage||""; const [qd,res,...det] = dp.split(" · ");
-    const c = res==="echec" ? "var(--red)" : res==="reussi" ? "var(--green)" : "#6B7385";
-    const txt = dp ? `${res==="echec"?"En échec":res==="reussi"?"OK":"OK · rien à faire"} · ${quand(qd)}` : "Dernier passage inconnu";
-    return `<li><span class="dot" style="background:${c};margin-top:6px"></span><div class="t"><b class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(a.id)}">${esc(a.titre)}</b><span>${esc(txt)}</span></div>${pill(a.planete)}<button class="mini plus" aria-label="Reclasser" data-reclasser="${esc(a.id)}">⋯</button></li>`; }).join("") : `<div class="empty">Aucune automatisation déclarée.</div>`;
+  // Circuits (exécutions datées) puis services qui fonctionnent en continu (standard externalisé, serveurs…).
+  const circ = aut.filter(a => a.nature !== "service"), serv = aut.filter(a => a.nature === "service");
+  const ligneA = (a, txt, c) => `<li><span class="dot" style="background:${c};margin-top:6px"></span><div class="t"><b class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(a.id)}">${esc(a.titre)}</b><span>${esc(txt)}</span></div>${pill(a.planete)}<button class="mini plus" aria-label="Reclasser" data-reclasser="${esc(a.id)}">⋯</button></li>`;
+  document.getElementById("auto").innerHTML = aut.length ? circ.map(a => { const dp = a.dernier_passage||""; const [qd,res] = dp.split(" · ");
+      const c = res==="echec" ? "var(--red)" : dp ? "var(--green)" : "#6B7385";
+      return ligneA(a, dp ? `${res==="echec"?"En échec":res==="reussi"?"OK":"OK · rien à faire"} · ${quand(qd)}` : "Dernier passage inconnu", c); }).join("")
+    + (serv.length ? `<li style="margin-top:6px"><div class="t"><span style="text-transform:uppercase;letter-spacing:.06em;font-size:11px">Fonctionnent en continu</span></div></li>` + serv.map(a => ligneA(a, "En service", "var(--green)")).join("") : "")
+    : `<div class="empty">Aucun circuit déclaré.</div>`;
   // chantiers
   document.getElementById("n-chant").textContent = cha.length || "";
   document.getElementById("chant").innerHTML = cha.length ? cha.map(c => `<li><span class="dot" style="background:${coul(c.planete)[0]};margin-top:6px"></span><div class="t"><b class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(c.id)}">${esc(c.titre)}</b><span>${esc(c.prochaine_etape ? "Prochaine étape : "+c.prochaine_etape : "Prochaine étape à définir")}${c.echeance?" · "+esc(echeance(c.echeance)):""}</span></div>${pill(c.planete)}<button class="mini plus" aria-label="Reclasser" data-reclasser="${esc(c.id)}">⋯</button></li>`).join("") : `<div class="empty">Aucun chantier ouvert.</div>`;
