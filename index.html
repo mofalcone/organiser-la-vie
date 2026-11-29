@@ -343,7 +343,7 @@ details[open] summary::before{content:"–"}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "26";
+const VERSION = "27";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -508,6 +508,7 @@ let cible = null;
 async function majProjet(champs, msg){ const r = await sb.from("projets").update({...champs, maj_le:new Date().toISOString()}).eq("id", cible); document.getElementById("sheet").hidden = true;
   if (r.error) toast("Impossible pour l'instant."); else { toast(msg); charger(); } }
 document.addEventListener("click", async e => {
+  const cible_el = e.target.closest("a[id],button[id]"), idc = cible_el ? cible_el.id : e.target.id;
   const rc = e.target.closest("[data-reclasser]"); if (rc){ cible = rc.dataset.reclasser;
     const p = [...data.chantiers, ...data.automatisations].find(x=>x.id===cible) || data.vous_attend.find(x=>x.projet_id===cible) || {};
     document.getElementById("sh-nom").textContent = p.projet || p.titre || "";
@@ -516,25 +517,25 @@ document.addEventListener("click", async e => {
   const pl = e.target.closest("[data-pl]"); if (pl){ const n = pl.dataset.pl; const k = n.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
     await sb.from("taches").update({ planete:n }).eq("projet_id", cible);
     await majProjet({ planete:n, cle_planete:k }, "Déplacé dans " + n + "."); return; }
-  if (e.target.id==="sh-confier"){ const q = document.getElementById("sh-qui").value.trim(); if(!q) return; await majProjet({ confie_a:q }, "Confié à " + q + "."); return; }
-  if (e.target.id==="sh-fini"){ await majProjet({ statut:"accompli" }, "Bravo, c'est terminé : direction « Accompli » ★"); return; }
-  if (e.target.id==="sh-abandon"){ await majProjet({ statut:"abandonne" }, "Abandonné."); return; }
-  if (e.target.id==="sh-annuler" || e.target.id==="sheet"){ document.getElementById("sheet").hidden = true; return; }
+  if (idc==="sh-confier"){ const q = document.getElementById("sh-qui").value.trim(); if(!q) return; await majProjet({ confie_a:q }, "Confié à " + q + "."); return; }
+  if (idc==="sh-fini"){ await majProjet({ statut:"accompli" }, "Bravo, c'est terminé : direction « Accompli » ★"); return; }
+  if (idc==="sh-abandon"){ await majProjet({ statut:"abandonne" }, "Abandonné."); return; }
+  if (idc==="sh-annuler" || idc==="sheet"){ document.getElementById("sheet").hidden = true; return; }
   const ad = e.target.closest("[data-abandon-dem]"); if (ad){ ad.disabled = true; const r = await sb.from("demandes").update({ statut:"abandonne", maj_le:new Date().toISOString() }).eq("id", ad.dataset.abandonDem).eq("statut","en_attente");
     if (r.error) { toast("Impossible pour l'instant."); ad.disabled = false; } else { toast("Demande abandonnée."); charger(); } return; }
   const vd = e.target.closest("[data-valider]"); if (vd){ vd.disabled = true; const r = await sb.from("demandes").update({ statut:"termine", maj_le:new Date().toISOString() }).eq("id", vd.dataset.valider);
     if (r.error) { toast("Impossible pour l'instant."); vd.disabled = false; } else { toast("Bien noté."); charger(); } return; }
   const ov = e.target.closest("[data-ouvrir]"); if (ov){ ouvrirProjet(ov.dataset.ouvrir); return; }
-  if (e.target.id==="pr-fermer" || e.target.id==="sheet-pr"){ document.getElementById("sheet-pr").hidden = true; return; }
-  if (e.target.id==="pr-reprendre"){ await reprendre(false); return; }
-  if (e.target.id==="pr-nouv"){ await reprendre(true); return; }
-  if (e.target.id==="pr-lien-ok"){ await enregistrerConversation(); return; }
-  if (e.target.id==="pr-lien-changer"){ projetOuvert.conversation = null; dessinerConversation(); return; }
-  if (e.target.id==="pr-ia"){ await faireAvancer(); return; }
-  if (e.target.id==="eq-ajout"){ e.preventDefault(); const f = document.getElementById("eq-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("eq-nom").focus(); return; }
-  if (e.target.id==="eq-ok"){ await ajouterPersonne(); return; }
-  if (e.target.id==="et-ajout"){ e.preventDefault(); const f = document.getElementById("et-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("et-titre").focus(); return; }
-  if (e.target.id==="et-ok"){ const t = document.getElementById("et-titre").value.trim(); if (!t) return;
+  if (idc==="pr-fermer" || idc==="sheet-pr"){ document.getElementById("sheet-pr").hidden = true; return; }
+  if (idc==="pr-reprendre"){ await reprendre(false); return; }
+  if (idc==="pr-nouv"){ await reprendre(true); return; }
+  if (idc==="pr-lien-ok"){ await enregistrerConversation(); return; }
+  if (idc==="pr-lien-changer"){ projetOuvert.conversation = null; dessinerConversation(); return; }
+  if (idc==="pr-ia"){ await faireAvancer(); return; }
+  if (idc==="eq-ajout"){ e.preventDefault(); const f = document.getElementById("eq-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("eq-nom").focus(); return; }
+  if (idc==="eq-ok"){ await ajouterPersonne(); return; }
+  if (idc==="et-ajout"){ e.preventDefault(); const f = document.getElementById("et-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("et-titre").focus(); return; }
+  if (idc==="et-ok"){ const t = document.getElementById("et-titre").value.trim(); if (!t) return;
     const r = await sb.from("taches").insert({ titre:t, projet_id:projetOuvert.id, planete:projetOuvert.planete, statut:"a_faire" }); if (r.error) { toast("Impossible pour l'instant."); return; }
     document.getElementById("et-titre").value = ""; chargerEtapes(); return; }
   const ce = e.target.closest("[data-etape]"); if (ce){ const fait = ce.dataset.fait === "1";
@@ -542,28 +543,28 @@ document.addEventListener("click", async e => {
   const ia = e.target.closest("[data-etape-ia]"); if (ia){ const t = ia.dataset.etapeIa;
     const r = await sb.from("demandes").insert({ texte:`Faire avancer « ${projetOuvert.titre} » : ${t}${projetOuvert.conversation ? " (discussion d'origine : " + projetOuvert.conversation + ")" : ""}`.slice(0,500), planete:projetOuvert.planete, projet_id:projetOuvert.id });
     toast(r.error ? "Impossible pour l'instant." : "Étape confiée à votre IA."); if (!r.error) charger(); return; }
-  if (e.target.id==="pr-min-ok"){ const v = parseInt(document.getElementById("pr-min").value, 10);
+  if (idc==="pr-min-ok"){ const v = parseInt(document.getElementById("pr-min").value, 10);
     const r = await sb.from("projets").update({ minutes_par_passage: Number.isFinite(v) ? Math.max(0, Math.min(1440, v)) : null, minutes_estimees:false }).eq("id", projetOuvert.id);
     if (r.error) toast("Impossible pour l'instant."); else { document.getElementById("pr-min-note").textContent = ""; toast("Temps enregistré."); charger(); } return; }
-  if (e.target.id==="inv-creer"){ await inviter(); return; }
-  if (e.target.id==="inv-couper"){ e.preventDefault(); await sb.from("invitations").update({ revoque:true }).eq("projet_id", projetOuvert.id).eq("revoque", false); toast("Liens désactivés."); chargerPartage(); return; }
+  if (idc==="inv-creer"){ await inviter(); return; }
+  if (idc==="inv-couper"){ e.preventDefault(); await sb.from("invitations").update({ revoque:true }).eq("projet_id", projetOuvert.id).eq("revoque", false); toast("Liens désactivés."); chargerPartage(); return; }
   const rt = e.target.closest("[data-retirer-pers]"); if (rt){ await sb.from("projet_personnes").delete().eq("projet_id", projetOuvert.id).eq("personne_id", rt.dataset.retirerPers); chargerEquipe(); return; }
-  if (e.target.id==="pr-reclasser"){ document.getElementById("sheet-pr").hidden = true; const b = document.createElement("button"); b.dataset.reclasser = projetOuvert.id; document.body.appendChild(b); b.click(); b.remove(); return; }
-  if (e.target.id==="copier-consigne"){ e.preventDefault();
+  if (idc==="pr-reclasser"){ document.getElementById("sheet-pr").hidden = true; const b = document.createElement("button"); b.dataset.reclasser = projetOuvert.id; document.body.appendChild(b); b.click(); b.remove(); return; }
+  if (idc==="copier-consigne"){ e.preventDefault();
     try { await navigator.clipboard.writeText(CONSIGNE_LIENS); toast("Consigne copiée : collez-la dans une nouvelle conversation de chaque projet Claude."); }
     catch { prompt("Copiez cette consigne :", CONSIGNE_LIENS); } return; }
   const rv = e.target.closest("[data-reveiller]"); if (rv){ rv.disabled = true; const r = await sb.from("projets").update({ statut:"chantier", maj_le:new Date().toISOString() }).eq("id", rv.dataset.reveiller);
     if (r.error) { toast("Impossible pour l'instant."); rv.disabled = false; } else { toast("Réveillé : c'est un chantier."); charger(); } return; }
-  if (e.target.id==="tri-ouvrir"){ e.preventDefault(); ouvrirTri(); return; }
-  if (e.target.id==="tri-fermer" || e.target.id==="sheet-tri"){ fermerTri(); return; }
+  if (idc==="tri-ouvrir"){ e.preventDefault(); ouvrirTri(); return; }
+  if (idc==="tri-fermer" || idc==="sheet-tri"){ fermerTri(); return; }
   const tb = e.target.closest("[data-tri]"); if (tb){ await trier(tb.dataset.tri); return; }
-  if (e.target.id==="gerer-pl"){ e.preventDefault(); ouvrirPlanetes(); return; }
-  if (e.target.id==="gp-fermer" || e.target.id==="sheet-pl"){ document.getElementById("sheet-pl").hidden = true; return; }
+  if (idc==="gerer-pl"){ e.preventDefault(); ouvrirPlanetes(); return; }
+  if (idc==="gp-fermer" || idc==="sheet-pl"){ document.getElementById("sheet-pl").hidden = true; return; }
   const sw = e.target.closest("[data-coul]"); if (sw){ couleurChoisie = sw.dataset.coul; ouvrirPlanetes(true); return; }
-  if (e.target.id==="gp-ajout"){ await ajouterPlanete(); return; }
+  if (idc==="gp-ajout"){ await ajouterPlanete(); return; }
   const sp = e.target.closest("[data-suppr-pl]"); if (sp){ preparerSuppression(sp.dataset.supprPl); return; }
-  if (e.target.id==="gp-ok-suppr"){ await supprimerPlanete(); return; }
-  if (e.target.id==="gp-annuler-suppr"){ document.getElementById("gp-suppr").hidden = true; return; }
+  if (idc==="gp-ok-suppr"){ await supprimerPlanete(); return; }
+  if (idc==="gp-annuler-suppr"){ document.getElementById("gp-suppr").hidden = true; return; }
   const rp = e.target.closest("[data-reprendre]"); if (rp){ cible = rp.dataset.reprendre; await majProjet({ confie_a:null }, "Vous le reprenez."); return; }
   const bp = e.target.closest("[data-planete]"); if (bp){ filtre = filtre === bp.dataset.planete ? null : bp.dataset.planete; rendre(); return; }
   if (e.target.closest("#soleil")){ filtre = null; rendre(); return; }
