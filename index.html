@@ -93,7 +93,7 @@ footer{color:var(--mut);font-size:12px;display:flex;justify-content:space-betwee
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script>
-const sb = supabase.createClient(OLV.url, OLV.key);
+const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
 const coul = p => COUL[(p||"").toLowerCase()] || ["#9AA3B2","#1A2030","#DCE1EA"];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -175,7 +175,7 @@ async function demarrer(){
 document.getElementById("login").addEventListener("submit", async e => { e.preventDefault();
   const m = document.getElementById("login-msg"); m.textContent = "Envoi…";
   const { error } = await sb.auth.signInWithOtp({ email: document.getElementById("mail").value.trim(), options:{ emailRedirectTo: location.href.split("#")[0] } });
-  m.textContent = error ? "Impossible d'envoyer le lien : " + error.message : "C'est envoyé. Ouvrez le lien reçu par mail sur cet appareil."; });
+  m.textContent = error ? "Impossible d'envoyer le lien : " + error.message : "C’est envoyé. Ouvrez le lien reçu par mail (sur n’importe quel appareil)."; });
 document.getElementById("deco").addEventListener("click", async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); });
 sb.auth.onAuthStateChange(() => demarrer());
 demarrer();

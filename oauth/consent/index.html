@@ -27,7 +27,7 @@ button{font:inherit;cursor:pointer;height:52px;border-radius:16px;font-size:16px
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../../config.js"></script>
 <script>
-const sb = supabase.createClient(OLV.url, OLV.key);
+const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const box = document.getElementById("box");
 const id = new URLSearchParams(location.search).get("authorization_id");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
