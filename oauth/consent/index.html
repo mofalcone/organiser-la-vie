@@ -41,7 +41,9 @@ async function connexion(){
     document.getElementById("msg").textContent = error ? "Impossible d'envoyer le lien : " + error.message : "C'est envoyé. Ouvrez le lien reçu par mail : vous reviendrez ici automatiquement."; });
 }
 
+let lance = false;
 async function demande(){
+  if (lance) return; lance = true;
   const { data, error } = await sb.auth.oauth.getAuthorizationDetails(id);
   if (error || !data) return vue(`<h1>Demande expirée</h1><p>Relancez la connexion depuis votre IA.</p>`);
   if (data.redirect_url && !data.client) { location.href = data.redirect_url; return; }   // déjà autorisé
@@ -51,8 +53,9 @@ async function demande(){
   <ul><li>Lire vos projets, automatisations et tâches</li><li>Déclarer des projets et des tâches, signaler les passages</li><li>Relever et traiter la file « À faire par vos IA »</li></ul>
   <p class="small">Vous pourrez retirer cet accès à tout moment. Aucune donnée de santé n'est stockée.</p>
   <button class="gold" id="oui">Autoriser</button><button class="ghost" id="non">Refuser</button>`);
-  const go = async ok => { const r = ok ? await sb.auth.oauth.approveAuthorization(id) : await sb.auth.oauth.denyAuthorization(id);
-    const url = r.data?.redirect_url || r.data?.redirect_to; if (url) location.href = url; else vue(`<h1>Erreur</h1><p>${esc(r.error?.message || "Réessayez depuis votre IA.")}</p>`); };
+  let envoye = false;
+  const go = async ok => { if (envoye) return; envoye = true; const r = ok ? await sb.auth.oauth.approveAuthorization(id) : await sb.auth.oauth.denyAuthorization(id);
+    const url = r.data?.redirect_url || r.data?.redirect_to; if (url) location.href = url; else { envoye = false; vue(`<h1>Erreur</h1><p>${esc(r.error?.message || "Réessayez depuis votre IA.")}</p>`); } };
   document.getElementById("oui").onclick = () => go(true);
   document.getElementById("non").onclick = () => go(false);
 }
