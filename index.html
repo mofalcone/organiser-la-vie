@@ -146,6 +146,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 </div>
 
 <section class="panel" id="accompli" aria-label="Accompli" style="background:linear-gradient(180deg,#17150F,#131823);border-color:#3A3220"></section>
+<section class="panel" id="sommeil" style="background:transparent;border-style:dashed"></section>
 <section class="panel" id="confies" style="background:transparent;border-style:dashed"></section>
 <div id="code-affiche" style="font-size:14px;color:var(--mut2)"></div>
 <footer><span>Hébergé en Europe (Paris) · aucune donnée de santé · <a href="#" id="appairer">Connecter un autre appareil</a> · <a href="#" id="deco">Se déconnecter</a></span><span id="maj"></span></footer>
@@ -204,7 +205,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "22";
+const VERSION = "23";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -392,6 +393,8 @@ document.addEventListener("click", async e => {
   if (e.target.id==="copier-consigne"){ e.preventDefault();
     try { await navigator.clipboard.writeText(CONSIGNE_LIENS); toast("Consigne copiée : collez-la dans une nouvelle conversation de chaque projet Claude."); }
     catch { prompt("Copiez cette consigne :", CONSIGNE_LIENS); } return; }
+  const rv = e.target.closest("[data-reveiller]"); if (rv){ rv.disabled = true; const r = await sb.from("projets").update({ statut:"chantier", maj_le:new Date().toISOString() }).eq("id", rv.dataset.reveiller);
+    if (r.error) { toast("Impossible pour l'instant."); rv.disabled = false; } else { toast("Réveillé : c'est un chantier."); charger(); } return; }
   if (e.target.id==="tri-ouvrir"){ e.preventDefault(); ouvrirTri(); return; }
   if (e.target.id==="tri-fermer" || e.target.id==="sheet-tri"){ fermerTri(); return; }
   const tb = e.target.closest("[data-tri]"); if (tb){ await trier(tb.dataset.tri); return; }
@@ -579,7 +582,14 @@ document.getElementById("eq-nom").addEventListener("change", e => { const p = co
 const A_TRIER = x => x.statut === "idee" && (!x.revu_le || Date.now() - new Date(x.revu_le) > 60*864e5);
 let pile = [], triFaits = 0;
 function majLienTri(){ const n = (data?.chantiers || []).filter(A_TRIER).length;
-  document.getElementById("tri-lien").innerHTML = n ? ` · <a href="#" id="tri-ouvrir">Trier ${n} idée${n>1?"s":""} en sommeil</a>` : ""; }
+  document.getElementById("tri-lien").innerHTML = n ? ` · <a href="#" id="tri-ouvrir">Trier ${n} idée${n>1?"s":""} en sommeil</a>` : "";
+  // Toutes les idées en sommeil restent consultables, même déjà triées.
+  const f = x => !filtre || (x.planete||"").toLowerCase() === filtre;
+  const ids = (data?.chantiers || []).filter(x => x.statut === "idee").filter(f);
+  document.getElementById("sommeil").innerHTML = ids.length ? `<details${sommeilOuvert?" open":""} id="sommeil-d"><summary>Idées en sommeil · ${ids.length}</summary><ul>${ids.map(x =>
+    `<li><div class="t"><b class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(x.id)}">${esc(x.titre)}</b><span>${esc([x.prochaine_etape, x.revu_le ? "gardée le " + quand(parisIso(x.revu_le)).replace(/ à .*/,"") : "pas encore triée"].filter(Boolean).join(" · "))}</span></div>${pill(x.planete)}<button class="mini" data-reveiller="${esc(x.id)}">Réveiller</button></li>`).join("")}</ul></details>` : ""; }
+let sommeilOuvert = false;
+document.addEventListener("toggle", e => { if (e.target.id === "sommeil-d") sommeilOuvert = e.target.open; }, true);
 function ouvrirTri(){ pile = data.chantiers.filter(A_TRIER).sort((a,b) => String(a.maj_le||"").localeCompare(String(b.maj_le||""))); triFaits = 0;
   if (!pile.length) { toast("Aucune idée à trier."); return; } carte(); document.getElementById("sheet-tri").hidden = false; }
 function fermerTri(){ document.getElementById("sheet-tri").hidden = true; if (triFaits) charger(); }
