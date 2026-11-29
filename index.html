@@ -203,6 +203,12 @@ details[open] summary::before{content:"–"}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media (max-width:880px){.sys-wrap{grid-template-columns:1fr}}
 @media (max-width:600px){.bloc li{flex-wrap:nowrap!important;gap:10px}.bloc li .t{flex:1 1 auto!important}.bloc li .pl{display:none}.bloc{border-radius:22px;padding:14px 14px 4px}.bloc .mini{padding:0 11px}}
+.prop-bandeau{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(255,196,90,.10);font-size:13px;color:var(--txt)}
+.prop-bandeau .mini{height:34px}
+#et-l li.propose{opacity:.92;border:1px dashed rgba(255,196,90,.45);border-radius:12px;padding:8px 10px;background:rgba(255,196,90,.05)}
+.num{min-width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:600;border:1px solid var(--mut);color:var(--mut2);flex:none}
+.qui{font-size:11.5px;padding:1px 8px;border-radius:999px;background:rgba(116,224,180,.14);color:var(--green)}
+.qui.vous{background:rgba(255,196,90,.14);color:var(--gold)}
 </style>
 </head>
 <body>
@@ -297,7 +303,8 @@ details[open] summary::before{content:"–"}
 </div></div>
 <div class="sheet-bg" id="sheet-pr" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pr-t">
   <h3 id="pr-t"></h3><div class="sub" id="pr-etat" style="margin:0;font-size:14px"></div>
-  <div><div class="sub" style="margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between"><span>Étapes <span id="et-n"></span></span><a href="#" id="et-ajout" style="color:var(--gold)">+ Ajouter une étape</a></div>
+  <div><div class="sub" style="margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between"><span>Étapes <span id="et-n"></span></span><span style="display:flex;gap:14px"><a href="#" id="et-proposer" style="color:var(--gold)">✦ Proposer les étapes</a><a href="#" id="et-ajout" style="color:var(--gold)">+ Ajouter</a></span></div>
+    <div id="et-prop" hidden class="prop-bandeau"></div>
     <ul id="et-l" style="margin:0;gap:8px"></ul>
     <div id="et-form" hidden class="row" style="margin-top:8px"><input id="et-titre" maxlength="200" placeholder="Nouvelle étape"><button class="mini" id="et-ok" style="height:44px">Ajouter</button></div></div>
   <div id="pr-conv"></div>
@@ -343,7 +350,7 @@ details[open] summary::before{content:"–"}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "27";
+const VERSION = "28";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -435,8 +442,8 @@ function rendre(){
   const ST = {en_attente:["#6B7385","En attente · votre IA passe toutes les 2 heures, de 8 h à 22 h",""],en_cours:["var(--gold)","s'en occupe","live"],a_valider:["var(--green)","Prête · à relire",""]};
   document.getElementById("file").innerHTML = fil.length ? fil.map(x => { const s = ST[x.statut]||["#6B7385",x.statut,""];
     const sous = x.statut==="en_cours" ? `${esc(x.ia||"Votre IA")} ${s[1]}${x.pris_le?" · pris en charge le "+esc(quand(x.pris_le)):""}` : x.statut==="a_valider" ? `${s[1]}${x.compte_rendu?" · "+esc(x.compte_rendu):""}` : s[1];
-    const act = x.statut==="a_valider" ? `${x.projet_id ? `<button class="mini" data-ouvrir="${esc(x.projet_id)}">Voir le projet</button>` : ""}${x.lien && /^https:\/\//.test(x.lien) ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}<button class="mini" data-valider="${esc(x.id)}">C'est bon</button>` : x.statut==="en_attente" ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" title="Traiter tout de suite dans une conversation Claude" href="https://claude.ai/new?q=${encodeURIComponent(`Prends en charge tout de suite la demande « ${x.texte} » de ma file Organiser la vie : appelle prendre_demande (demande_id ${x.id}), fais le travail, puis rends compte avec terminer_demande.`)}">Maintenant</a><button class="mini plus" aria-label="Abandonner cette demande" title="Abandonner" data-abandon-dem="${esc(x.id)}">✕</button>` : "";
-    return `<li><span class="dot ${s[2]}" style="background:${s[0]};margin-top:6px"></span><div class="t"><b>${esc(x.texte)}</b><span style="white-space:pre-line">${sous}</span></div>${pill(x.planete)}${act}</li>`; }).join("") : `<div class="empty">Dictez une envie en haut de la page : vos IA la prendront en charge.</div>`;
+    const act = x.statut==="a_valider" ? `${x.projet_id ? `<button class="mini" data-ouvrir="${esc(x.projet_id)}">Voir le projet</button>` : ""}${x.lien && /^https:\/\//.test(x.lien) ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}<button class="mini" data-valider="${esc(x.id)}">C'est bon</button>` : x.statut==="en_attente" ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" title="Traiter tout de suite dans une conversation Claude" href="https://claude.ai/new?q=${encodeURIComponent(`Prends en charge tout de suite la demande « ${x.texte} » de ma file Organiser la vie : appelle prendre_demande (demande_id ${x.id})${x.projet_id ? `, lis le projet avec lire_projet (projet_id ${x.projet_id})` : ""}, fais le travail, puis rends compte avec terminer_demande.`)}">Maintenant</a><button class="mini plus" aria-label="Abandonner cette demande" title="Abandonner" data-abandon-dem="${esc(x.id)}">✕</button>` : "";
+    return `<li><span class="dot ${s[2]}" style="background:${s[0]};margin-top:6px"></span><div class="t"><b>${esc(x.texte.replace(/\s*\(projet_id [^)]*\)/, "").replace(/ : lire_projet, puis proposer_etapes\.$/, ""))}</b><span style="white-space:pre-line">${sous}</span></div>${pill(x.planete)}${act}</li>`; }).join("") : `<div class="empty">Dictez une envie en haut de la page : vos IA la prendront en charge.</div>`;
   document.getElementById("maj").textContent = "Mis à jour à " + d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
   dessinerSysteme(); dessinerBrief(); majLienTri();
 }
@@ -532,14 +539,18 @@ document.addEventListener("click", async e => {
   if (idc==="pr-lien-ok"){ await enregistrerConversation(); return; }
   if (idc==="pr-lien-changer"){ projetOuvert.conversation = null; dessinerConversation(); return; }
   if (idc==="pr-ia"){ await faireAvancer(); return; }
+  if (idc==="et-proposer"){ e.preventDefault(); await demanderPropositions(); return; }
+  const gd = e.target.closest("[data-garder]"); if (gd){ gd.disabled = true; await sb.from("taches").update({ statut:"a_faire", maj_le:new Date().toISOString() }).eq("id", gd.dataset.garder); await chargerEtapes(); await majProchaine(); return; }
+  const rt2 = e.target.closest("[data-retirer]"); if (rt2){ rt2.disabled = true; await sb.from("taches").delete().eq("id", rt2.dataset.retirer).eq("statut","propose"); chargerEtapes(); return; }
+  if (idc==="et-tout-garder"){ await sb.from("taches").update({ statut:"a_faire", maj_le:new Date().toISOString() }).eq("projet_id", projetOuvert.id).eq("statut","propose"); toast("Étapes gardées."); await chargerEtapes(); await majProchaine(); return; }
   if (idc==="eq-ajout"){ e.preventDefault(); const f = document.getElementById("eq-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("eq-nom").focus(); return; }
   if (idc==="eq-ok"){ await ajouterPersonne(); return; }
   if (idc==="et-ajout"){ e.preventDefault(); const f = document.getElementById("et-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("et-titre").focus(); return; }
   if (idc==="et-ok"){ const t = document.getElementById("et-titre").value.trim(); if (!t) return;
     const r = await sb.from("taches").insert({ titre:t, projet_id:projetOuvert.id, planete:projetOuvert.planete, statut:"a_faire" }); if (r.error) { toast("Impossible pour l'instant."); return; }
-    document.getElementById("et-titre").value = ""; chargerEtapes(); return; }
+    document.getElementById("et-titre").value = ""; chargerEtapes(); majProchaine(); return; }
   const ce = e.target.closest("[data-etape]"); if (ce){ const fait = ce.dataset.fait === "1";
-    await sb.from("taches").update({ statut: fait ? "a_faire" : "fait", maj_le:new Date().toISOString() }).eq("id", ce.dataset.etape); chargerEtapes(); charger(); return; }
+    await sb.from("taches").update({ statut: fait ? "a_faire" : "fait", maj_le:new Date().toISOString() }).eq("id", ce.dataset.etape); chargerEtapes(); await majProchaine(); charger(); return; }
   const ia = e.target.closest("[data-etape-ia]"); if (ia){ const t = ia.dataset.etapeIa;
     const r = await sb.from("demandes").insert({ texte:`Faire avancer « ${projetOuvert.titre} » : ${t}${projetOuvert.conversation ? " (discussion d'origine : " + projetOuvert.conversation + ")" : ""}`.slice(0,500), planete:projetOuvert.planete, projet_id:projetOuvert.id });
     toast(r.error ? "Impossible pour l'instant." : "Étape confiée à votre IA."); if (!r.error) charger(); return; }
@@ -721,13 +732,36 @@ async function ajouterPersonne(){ const nom = document.getElementById("eq-nom").
     document.getElementById("eq-form").hidden = true; toast(nom + " rejoint le projet."); chargerEquipe();
   } catch { toast("Impossible pour l'instant."); } }
 // Étapes d'un projet (tâches) : cocher, ajouter, confier une étape à l'IA.
+const DEM_PROP = "Proposer les étapes";
 async function chargerEtapes(){ const id = projetOuvert.id;
-  const { data:l } = await sb.from("taches").select("id,titre,statut,echeance").eq("projet_id", id).neq("statut","abandonne").order("cree_le");
-  if (projetOuvert?.id !== id) return; const t = l || [], faites = t.filter(x => x.statut === "fait").length;
-  document.getElementById("et-n").textContent = t.length ? `· ${faites}/${t.length}` : "";
-  document.getElementById("et-l").innerHTML = t.length ? t.map(x => { const fait = x.statut === "fait";
-    return `<li style="align-items:center"><button class="act" style="background:${fait?"var(--green)":"transparent"};color:${fait?"#0B0E14":"var(--txt)"}" data-etape="${esc(x.id)}" data-fait="${fait?1:0}" aria-label="${fait?"Rouvrir":"Marquer fait"} : ${esc(x.titre)}">${fait?"✓":""}</button><div class="t"><b style="font-weight:500;${fait?"text-decoration:line-through;color:var(--mut)":""}">${esc(x.titre)}</b>${x.statut==="vous_attend"?`<span style="color:var(--gold)">vous attend${x.echeance?" · "+esc(echeance(x.echeance)):""}</span>`:x.echeance?`<span>${esc(echeance(x.echeance))}</span>`:""}</div>${fait?"":`<button class="mini" style="height:34px" data-etape-ia="${esc(x.titre)}" title="Confier cette étape à votre IA">IA</button>`}</li>`; }).join("")
-    : `<div class="empty" style="margin:0">Pas encore d'étapes. Ajoutez-en, ou dictez votre envie : votre IA proposera les étapes.</div>`; }
+  const [{ data:l }, { data:dm }] = await Promise.all([
+    sb.from("taches").select("id,titre,statut,echeance,qui,ordre").eq("projet_id", id).neq("statut","abandonne").order("ordre", { nullsFirst:false }).order("cree_le"),
+    sb.from("demandes").select("id,statut").eq("projet_id", id).in("statut", ["en_attente","en_cours"]).like("texte", DEM_PROP + "%")]);
+  if (projetOuvert?.id !== id) return; const t = l || [], vraies = t.filter(x => x.statut !== "propose"), props = t.filter(x => x.statut === "propose");
+  const faites = vraies.filter(x => x.statut === "fait").length; etapesOuvertes = t;
+  document.getElementById("et-n").textContent = vraies.length ? `· ${faites}/${vraies.length}` : "";
+  const z = document.getElementById("et-prop"), d = (dm || [])[0];
+  if (props.length) { z.hidden = false; z.innerHTML = `<span style="flex:1">Votre IA propose ${props.length} étape${props.length>1?"s":""}. Gardez celles qui vous conviennent.</span>${props.length>1?`<button class="mini" id="et-tout-garder">Tout garder</button>`:""}`; }
+  else if (d) { z.hidden = false; z.innerHTML = `<span style="flex:1">${d.statut==="en_cours"?"Votre IA prépare les étapes…":"Propositions demandées : la file des IA s'en charge dans les deux heures."}</span>${d.statut==="en_attente"?`<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" href="${lienPropositions(d.id)}">Maintenant</a>`:""}`; }
+  else { z.hidden = true; z.innerHTML = ""; }
+  let n = 0;
+  document.getElementById("et-l").innerHTML = t.length ? t.map(x => { const fait = x.statut === "fait", prop = x.statut === "propose"; n++;
+    const qui = x.qui ? `<span class="qui ${x.qui==="vous"?"vous":""}">${x.qui==="ia"?"Votre IA peut la faire":"Pour vous"}</span>` : "";
+    const sous = [x.statut==="vous_attend"?`<span style="color:var(--gold)">vous attend${x.echeance?" · "+esc(echeance(x.echeance)):""}</span>`:x.echeance?`<span>${esc(echeance(x.echeance))}</span>`:"", qui].filter(Boolean).join("");
+    if (prop) return `<li class="propose" style="align-items:center"><span class="num">${n}</span><div class="t"><b style="font-weight:500">${esc(x.titre)}</b>${sous?`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sous}</span>`:""}</div><button class="mini" style="height:34px" data-garder="${esc(x.id)}">Garder</button><button class="mini plus" style="height:34px" aria-label="Retirer : ${esc(x.titre)}" data-retirer="${esc(x.id)}">✕</button></li>`;
+    return `<li style="align-items:center"><button class="act" style="background:${fait?"var(--green)":"transparent"};color:${fait?"#0B0E14":"var(--txt)"}" data-etape="${esc(x.id)}" data-fait="${fait?1:0}" aria-label="${fait?"Rouvrir":"Marquer fait"} : ${esc(x.titre)}">${fait?"✓":n}</button><div class="t"><b style="font-weight:500;${fait?"text-decoration:line-through;color:var(--mut)":""}">${esc(x.titre)}</b>${sous?`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sous}</span>`:""}</div>${fait?"":`<button class="mini" style="height:34px" data-etape-ia="${esc(x.titre)}" title="Confier cette étape à votre IA">IA</button>`}</li>`; }).join("")
+    : `<div class="empty" style="margin:0">Pas encore d'étapes. Touchez « Proposer les étapes » : votre IA propose une suite logique, vous gardez ce qui vous convient.</div>`; }
+let etapesOuvertes = [];
+function lienPropositions(demId){ const p = projetOuvert;
+  return "https://claude.ai/new?q=" + encodeURIComponent(`Prends en charge tout de suite la demande « ${DEM_PROP} » du projet « ${p.titre} » dans Organiser la vie : appelle prendre_demande (demande_id ${demId}), puis lire_projet (projet_id ${p.id})${p.conversation ? `, relis la discussion d'origine ${p.conversation} si tu y as accès` : ""}, propose les étapes avec proposer_etapes, et rends compte avec terminer_demande (a_valider=false).`); }
+async function demanderPropositions(){ const p = projetOuvert;
+  const r = await sb.from("demandes").insert({ texte:`${DEM_PROP} du projet « ${p.titre} » (projet_id ${p.id}) : lire_projet, puis proposer_etapes.`.slice(0,500), planete:p.planete, projet_id:p.id }).select("id").single();
+  if (r.error) { toast("Impossible pour l'instant."); return; } toast("Demandé. Touchez « Maintenant » pour l'avoir tout de suite."); chargerEtapes(); charger(); }
+// La première étape non faite devient la prochaine étape du projet.
+async function majProchaine(){ const p = projetOuvert; if (!p) return;
+  const { data:l } = await sb.from("taches").select("titre,statut").eq("projet_id", p.id).in("statut", ["a_faire","en_cours","vous_attend"]).order("ordre", { nullsFirst:false }).order("cree_le").limit(1);
+  const s = l?.[0]?.titre; if (!s || s === p.prochaine_etape) return;
+  const r = await sb.from("projets").update({ prochaine_etape:s, maj_le:new Date().toISOString() }).eq("id", p.id); if (!r.error) { p.prochaine_etape = s; charger(); } }
 // Partage : lien d'invitation (fonction olv-invitation) et mots laissés par l'équipe.
 async function chargerPartage(){ const id = projetOuvert.id;
   const [iv, mo] = await Promise.all([sb.from("invitations").select("id").eq("projet_id", id).eq("revoque", false).gt("expire_le", new Date().toISOString()),
