@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B0E14">
+<title>Autoriser l'accès — Organiser la vie</title>
+<style>
+:root{--bg:#0B0E14;--card:#131823;--line2:#2A3242;--txt:#EEF1F6;--mut:#9AA3B2;--gold:#F5B544}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(90% 60% at 50% 0%,#1D1A12,#0B0E14 60%);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;padding:24px}
+.box{width:100%;max-width:440px;background:var(--card);border:1px solid #2A3242;border-radius:22px;padding:30px 26px;display:flex;flex-direction:column;gap:16px;text-align:center}
+.sun{width:56px;height:56px;margin:0 auto;border-radius:50%;background:radial-gradient(circle at 35% 32%,#FFF1C9,#FFC75A 45%,#E08A12);box-shadow:0 0 34px rgba(245,181,68,.5)}
+h1{margin:0;font-size:24px;letter-spacing:-.01em}
+p{margin:0;color:var(--mut);font-size:15px;line-height:1.5}
+ul{text-align:left;margin:0;padding:14px 16px;list-style:none;background:#0F131C;border-radius:14px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+li::before{content:"✓ ";color:var(--gold);font-weight:700}
+input{height:48px;border-radius:14px;border:1px solid var(--line2);background:#0F131C;color:var(--txt);padding:0 14px;font:inherit;font-size:16px;width:100%}
+button{font:inherit;cursor:pointer;height:52px;border-radius:16px;font-size:16px;font-weight:700;width:100%}
+.gold{border:none;background:linear-gradient(180deg,#FFD27A,#F5B544);color:#1A1408}
+.ghost{border:1px solid var(--line2);background:transparent;color:var(--txt);font-weight:500}
+.small{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main class="box" id="box"><div class="sun" aria-hidden="true"></div><h1>Un instant…</h1></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../../config.js"></script>
+<script>
+const sb = supabase.createClient(OLV.url, OLV.key);
+const box = document.getElementById("box");
+const id = new URLSearchParams(location.search).get("authorization_id");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const vue = html => box.innerHTML = `<div class="sun" aria-hidden="true"></div>` + html;
+
+async function connexion(){
+  vue(`<h1>Connectez-vous</h1><p>Pour autoriser une IA à accéder à votre tour de contrôle, confirmez d'abord votre identité. Vous recevrez un lien par mail, sans mot de passe.</p>
+  <form id="f" style="display:flex;flex-direction:column;gap:10px"><input id="m" type="email" required autocomplete="email" placeholder="vous@exemple.fr"><button class="gold">Recevoir le lien</button></form><p id="msg" class="small"></p>`);
+  document.getElementById("f").addEventListener("submit", async e => { e.preventDefault();
+    const { error } = await sb.auth.signInWithOtp({ email: document.getElementById("m").value.trim(), options: { emailRedirectTo: location.href } });
+    document.getElementById("msg").textContent = error ? "Impossible d'envoyer le lien : " + error.message : "C'est envoyé. Ouvrez le lien reçu par mail : vous reviendrez ici automatiquement."; });
+}
+
+async function demande(){
+  const { data, error } = await sb.auth.oauth.getAuthorizationDetails(id);
+  if (error || !data) return vue(`<h1>Demande expirée</h1><p>Relancez la connexion depuis votre IA.</p>`);
+  if (data.redirect_url && !data.client) { location.href = data.redirect_url; return; }   // déjà autorisé
+  const nom = esc(data.client?.client_name || data.client?.name || "Une application");
+  vue(`<h1>${nom} veut accéder à votre tour de contrôle</h1>
+  <p>Connecté en tant que <b>${esc(data.user?.email || "")}</b></p>
+  <ul><li>Lire vos projets, automatisations et tâches</li><li>Déclarer des projets et des tâches, signaler les passages</li><li>Relever et traiter la file « À faire par vos IA »</li></ul>
+  <p class="small">Vous pourrez retirer cet accès à tout moment. Aucune donnée de santé n'est stockée.</p>
+  <button class="gold" id="oui">Autoriser</button><button class="ghost" id="non">Refuser</button>`);
+  const go = async ok => { const r = ok ? await sb.auth.oauth.approveAuthorization(id) : await sb.auth.oauth.denyAuthorization(id);
+    const url = r.data?.redirect_url || r.data?.redirect_to; if (url) location.href = url; else vue(`<h1>Erreur</h1><p>${esc(r.error?.message || "Réessayez depuis votre IA.")}</p>`); };
+  document.getElementById("oui").onclick = () => go(true);
+  document.getElementById("non").onclick = () => go(false);
+}
+
+(async () => {
+  if (!id) return vue(`<h1>Lien incomplet</h1><p>Cette page s'ouvre depuis votre IA, au moment de brancher Organiser la vie.</p>`);
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) demande(); else connexion();
+  sb.auth.onAuthStateChange((ev, s) => { if (s && ev === "SIGNED_IN") demande(); });
+})();
+</script>
+</body>
+</html>

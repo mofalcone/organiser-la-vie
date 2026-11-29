@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B0E14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Organiser la vie">
+<title>Organiser la vie — tour de contrôle</title>
+<style>
+:root{--bg:#0B0E14;--card:#131823;--card2:#161C28;--line:#1F2532;--line2:#2A3242;--txt:#EEF1F6;--mut:#9AA3B2;--mut2:#B9C1CE;--gold:#F5B544;--red:#E36B6B;--green:#5BD08A}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1320px;margin:0 auto;padding:28px 32px 48px;display:flex;flex-direction:column;gap:26px}
+header{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:12px}
+.sun{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#FFF1C9,#FFC75A 45%,#E08A12);box-shadow:0 0 26px rgba(245,181,68,.5);animation:glow 4s ease-in-out infinite}
+@keyframes glow{50%{filter:brightness(1.15)}}
+@media (prefers-reduced-motion:reduce){.sun,.live{animation:none!important}}
+.brand b{font-size:17px}.brand span{color:var(--mut);font-size:13px;margin-left:6px}
+form.dict{flex:1 1 300px;max-width:620px;display:flex;gap:8px}
+form.dict input{flex:1;height:46px;border-radius:14px;border:1px solid #3A2F18;background:#1A1710;color:var(--txt);padding:0 16px;font:inherit;font-size:15px}
+form.dict input::placeholder{color:#8C8370}
+button{font:inherit;cursor:pointer}
+.gold{height:46px;padding:0 18px;border-radius:14px;border:none;background:linear-gradient(180deg,#FFD27A,#F5B544);color:#1A1408;font-weight:700}
+h1{margin:0;font-size:34px;letter-spacing:-.02em;font-weight:650}
+.sub{margin:8px 0 0;color:var(--mut2);font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{height:34px;padding:0 13px;border-radius:99px;border:1px solid var(--line2);background:transparent;color:var(--mut2);font-size:13px;display:inline-flex;align-items:center;gap:7px}
+.chip[aria-pressed=true]{background:var(--txt);color:var(--bg);border-color:var(--txt);font-weight:600}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:20px;align-items:start}
+section.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px}
+section.panel h2{margin:0 0 4px;font-size:16px;font-weight:650;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+section.panel h2 small{font-size:12px;color:var(--mut);font-weight:400}
+.attn{background:#1A1710;border-color:#4A3B1C}.attn h2{color:var(--gold)}
+ul{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+li{display:flex;gap:12px;align-items:flex-start}
+li .t{flex:1;min-width:0}
+li .t b{display:block;font-size:14.5px;font-weight:600;line-height:1.35}
+li .t span{display:block;font-size:12.5px;color:var(--mut);margin-top:2px;line-height:1.4}
+.pl{font-size:11px;padding:3px 9px;border-radius:99px;white-space:nowrap;flex:none}
+.mini{height:32px;padding:0 11px;border-radius:9px;border:1px solid var(--line2);background:transparent;color:var(--txt);font-size:12.5px;flex:none}
+.mini:hover{border-color:var(--gold);color:var(--gold)}
+.empty{color:var(--mut);font-size:13px;margin-top:12px}
+.live{animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(245,181,68,.55)}100%{box-shadow:0 0 0 12px rgba(245,181,68,0)}}
+footer{color:var(--mut);font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1E1A12;border:1px solid #3A2F18;color:var(--txt);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s}
+.toast.on{opacity:1}
+.err{background:#1C1414;border:1px solid #5A2E2E;color:#FFC9C9;padding:12px 16px;border-radius:12px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="sun" aria-hidden="true"></div><b>Organiser la vie</b><span id="date"></span></div>
+  <form class="dict" id="dict">
+    <label for="envie" style="position:absolute;left:-9999px">Dicter une envie</label>
+    <input id="envie" autocomplete="off" placeholder="Dictez une envie : « comparer trois SUV en LLD »">
+    <button class="gold" type="submit">Confier à mes IA</button>
+  </form>
+</header>
+
+<div id="erreur" class="err" hidden>La tour de contrôle ne répond pas pour l'instant.</div>
+<section id="connexion" hidden style="max-width:460px;margin:40px auto;text-align:center;display:flex;flex-direction:column;gap:14px">
+  <h1>Votre tour de contrôle</h1>
+  <p class="sub">Entrez votre adresse : vous recevrez un lien de connexion, sans mot de passe.</p>
+  <form id="login" style="display:flex;gap:8px"><input id="mail" type="email" required autocomplete="email" placeholder="vous@exemple.fr" style="flex:1;height:46px;border-radius:14px;border:1px solid var(--line2);background:var(--card);color:var(--txt);padding:0 14px;font:inherit;font-size:15px"><button class="gold" type="submit">Recevoir le lien</button></form>
+  <p class="sub" id="login-msg" style="font-size:14px"></p>
+</section>
+
+<div id="app" hidden style="display:contents">
+<section aria-label="Résumé">
+  <h1 id="bonjour">Bonjour.</h1>
+  <p class="sub" id="resume"></p>
+</section>
+
+<div class="chips" role="group" aria-label="Filtrer par planète" id="chips"></div>
+
+<div class="grid">
+  <section class="panel attn" aria-label="Vous attend"><h2>Vous attend <small id="n-attend"></small></h2><ul id="attend"></ul></section>
+  <section class="panel" aria-label="En service"><h2>En service · ça tourne seul <small id="n-auto"></small></h2><ul id="auto"></ul></section>
+  <section class="panel" aria-label="Chantiers"><h2>Chantiers · ce qui se construit <small id="n-chant"></small></h2><ul id="chant"></ul></section>
+  <section class="panel" aria-label="À faire par vos IA"><h2>À faire par vos IA <small id="n-file"></small></h2><ul id="file"></ul></section>
+</div>
+
+<footer><span>Hébergé en Europe (Paris) · aucune donnée de santé · <a href="#" id="deco">Se déconnecter</a></span><span id="maj"></span></footer>
+</div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const sb = supabase.createClient(OLV.url, OLV.key);
+const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
+const coul = p => COUL[(p||"").toLowerCase()] || ["#9AA3B2","#1A2030","#DCE1EA"];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pill = p => p ? `<span class="pl" style="background:${coul(p)[1]};color:${coul(p)[2]}">${esc(p)}</span>` : "";
+const MOIS = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+function quand(iso){ if(!iso) return ""; const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/); if(!m) return iso;
+  const j = `${+m[3]} ${MOIS[+m[2]-1]}`; return m[4] ? `${j} à ${+m[4]} h ${m[5]}` : j; }
+function jours(iso){ const d = new Date(String(iso).slice(0,10)+"T12:00"); return Math.round((d - new Date(new Date().toDateString()+" 12:00"))/864e5); }
+function echeance(iso){ if(!iso) return ""; const n = jours(iso); if(n<0) return `échue depuis ${-n} j`; if(n===0) return "aujourd'hui"; if(n===1) return "demain"; return `dans ${n} j · ${quand(iso)}`; }
+let data = null, filtre = null;
+const toast = m => { const t = document.getElementById("toast"); t.textContent = m; t.classList.add("on"); setTimeout(()=>t.classList.remove("on"), 2200); };
+async function tour(){
+  const [c,a,t,f] = await Promise.all([
+    sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia").eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
+    sb.from("projets").select("id,titre,planete,statut,machine").eq("famille","automatisation").in("statut",["rodage","en_service"]),
+    sb.from("taches").select("id,titre,planete,echeance,projet:projets(titre)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
+    sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu").neq("statut","termine").order("cree_le")]);
+  for (const r of [c,a,t,f]) if (r.error) throw r.error;
+  const ids = a.data.map(x=>x.id), der = {};
+  if (ids.length){ const {data:ps} = await sb.from("passages").select("projet_id,quand,resultat,detail").in("projet_id",ids).order("quand",{ascending:false});
+    for (const x of ps||[]) if(!der[x.projet_id]) der[x.projet_id] = [parisIso(x.quand),x.resultat,x.detail].filter(Boolean).join(" · "); }
+  return { chantiers:c.data, automatisations:a.data.map(x=>({...x,dernier_passage:der[x.id]||null})),
+    vous_attend:t.data.map(x=>({id:x.id,titre:x.titre,planete:x.planete,echeance:x.echeance,projet:x.projet?.titre??null})), file_des_ia:f.data };
+}
+// Affiche les horodatages en heure de Paris.
+function parisIso(ts){ const d=new Date(ts); const p=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d); return p.replace(" ","T"); }
+async function charger(){ try { data = await tour(); document.getElementById("erreur").hidden = true; rendre(); }
+  catch(e){ document.getElementById("erreur").hidden = false; } }
+function rendre(){
+  const d = new Date(); document.getElementById("date").textContent = d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+  const h = d.getHours(); const prenom = (sb.auth && window.__prenom) || ""; document.getElementById("bonjour").textContent = (h<18?"Bonjour":"Bonsoir") + (prenom ? " "+prenom : "") + ".";
+  const f = x => !filtre || (x.planete||"").toLowerCase() === filtre;
+  const att = data.vous_attend.filter(f), aut = data.automatisations.filter(f), cha = data.chantiers.filter(f), fil = data.file_des_ia.filter(f);
+  const pannes = aut.filter(a => /· echec/.test(a.dernier_passage||""));
+  const resume = [];
+  resume.push(att.length ? `${att.length} chose${att.length>1?"s":""} vous attend${att.length>1?"ent":""}` : "Rien ne vous attend");
+  resume.push(pannes.length ? `${pannes.length} automatisation${pannes.length>1?"s":""} en échec` : "vos automatisations tournent normalement");
+  const enCours = fil.filter(x=>x.statut==="en_cours").length; if(enCours) resume.push(`${enCours} demande${enCours>1?"s":""} en cours chez vos IA`);
+  document.getElementById("resume").textContent = resume.join(" · ") + ".";
+  // planètes
+  const pl = [...new Set([...data.chantiers,...data.automatisations,...data.vous_attend,...data.file_des_ia].map(x=>x.planete).filter(Boolean))];
+  document.getElementById("chips").innerHTML = `<button class="chip" aria-pressed="${!filtre}" data-p="">Toutes</button>` +
+    pl.map(p => `<button class="chip" aria-pressed="${filtre===p.toLowerCase()}" data-p="${esc(p.toLowerCase())}"><span class="dot" style="background:${coul(p)[0]}"></span>${esc(p)}</button>`).join("");
+  // vous attend
+  document.getElementById("n-attend").textContent = att.length || "";
+  document.getElementById("attend").innerHTML = att.length ? att.map(t => `<li><span class="dot" style="background:var(--gold);margin-top:6px"></span><div class="t"><b>${esc(t.titre)}</b><span>${esc([t.projet, echeance(t.echeance)].filter(Boolean).join(" · "))}</span></div>${pill(t.planete)}<button class="mini" data-fait="${esc(t.id)}">C'est fait</button></li>`).join("") : `<div class="empty">Rien pour l'instant. Profitez-en.</div>`;
+  // automatisations
+  document.getElementById("n-auto").textContent = aut.length ? `${aut.length}${pannes.length?` · ${pannes.length} en échec`:""}` : "";
+  document.getElementById("auto").innerHTML = aut.length ? aut.map(a => { const dp = a.dernier_passage||""; const [qd,res,...det] = dp.split(" · ");
+    const c = res==="echec" ? "var(--red)" : res==="reussi" ? "var(--green)" : "#6B7385";
+    const txt = dp ? `${res==="echec"?"Échec":res==="reussi"?"Réussi":"Rien à faire"} le ${quand(qd)}${det.length?" · "+det.join(" · "):""}` : "Aucun passage signalé";
+    return `<li><span class="dot" style="background:${c};margin-top:6px"></span><div class="t"><b>${esc(a.titre)}</b><span>${esc(txt)}${a.machine?" · "+esc(a.machine):""}</span></div>${pill(a.planete)}</li>`; }).join("") : `<div class="empty">Aucune automatisation déclarée.</div>`;
+  // chantiers
+  document.getElementById("n-chant").textContent = cha.length || "";
+  document.getElementById("chant").innerHTML = cha.length ? cha.map(c => `<li><span class="dot" style="background:${coul(c.planete)[0]};margin-top:6px"></span><div class="t"><b>${esc(c.titre)}</b><span>${esc(c.prochaine_etape ? "Prochaine étape : "+c.prochaine_etape : "Prochaine étape à définir")}${c.echeance?" · "+esc(echeance(c.echeance)):""}</span></div>${pill(c.planete)}</li>`).join("") : `<div class="empty">Aucun chantier ouvert.</div>`;
+  // file des IA
+  document.getElementById("n-file").textContent = fil.length || "";
+  const ST = {en_attente:["#6B7385","En attente · prochain passage de votre IA",""],en_cours:["var(--gold)","s'en occupe","live"],a_valider:["var(--green)","Prête · à relire",""]};
+  document.getElementById("file").innerHTML = fil.length ? fil.map(x => { const s = ST[x.statut]||["#6B7385",x.statut,""];
+    const sous = x.statut==="en_cours" ? `${esc(x.ia||"Votre IA")} ${s[1]}${x.pris_le?" · pris en charge le "+esc(quand(x.pris_le)):""}` : x.statut==="a_valider" ? `${s[1]}${x.compte_rendu?" · "+esc(x.compte_rendu):""}` : s[1];
+    return `<li><span class="dot ${s[2]}" style="background:${s[0]};margin-top:6px"></span><div class="t"><b>${esc(x.texte)}</b><span>${sous}</span></div>${pill(x.planete)}</li>`; }).join("") : `<div class="empty">Dictez une envie en haut de la page : vos IA la prendront en charge.</div>`;
+  document.getElementById("maj").textContent = "Mis à jour à " + d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+}
+document.addEventListener("click", async e => {
+  const c = e.target.closest(".chip"); if(c){ filtre = c.dataset.p || null; rendre(); return; }
+  const b = e.target.closest("[data-fait]"); if(b){ b.disabled = true; try { const r = await sb.from("taches").update({statut:"fait", maj_le:new Date().toISOString()}).eq("id",b.dataset.fait); if(r.error) throw r.error; toast("Bien noté, c'est fait."); charger(); } catch { toast("Impossible pour l'instant."); b.disabled = false; } }
+});
+document.getElementById("dict").addEventListener("submit", async e => { e.preventDefault(); const i = document.getElementById("envie"); const v = i.value.trim(); if(!v) return;
+  try { const r = await sb.from("demandes").insert({texte:v.slice(0,500)}); if(r.error) throw r.error; i.value = ""; toast("Confié à vos IA."); charger(); } catch { toast("Impossible pour l'instant."); } });
+let timer = null;
+async function demarrer(){
+  const { data:{ session } } = await sb.auth.getSession();
+  window.__prenom = session?.user?.user_metadata?.prenom || "";
+  document.getElementById("connexion").hidden = !!session;
+  document.getElementById("app").hidden = !session;
+  document.querySelector("form.dict").style.visibility = session ? "visible" : "hidden";
+  if (session && !timer){ charger(); timer = setInterval(charger, 20000); }
+}
+document.getElementById("login").addEventListener("submit", async e => { e.preventDefault();
+  const m = document.getElementById("login-msg"); m.textContent = "Envoi…";
+  const { error } = await sb.auth.signInWithOtp({ email: document.getElementById("mail").value.trim(), options:{ emailRedirectTo: location.href.split("#")[0] } });
+  m.textContent = error ? "Impossible d'envoyer le lien : " + error.message : "C'est envoyé. Ouvrez le lien reçu par mail sur cet appareil."; });
+document.getElementById("deco").addEventListener("click", async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); });
+sb.auth.onAuthStateChange(() => demarrer());
+demarrer();
+</script>
+</body>
+</html>
