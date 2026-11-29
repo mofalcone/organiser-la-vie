@@ -50,6 +50,7 @@ footer{color:var(--mut);font-size:12px;display:flex;justify-content:space-betwee
 .toast.on{opacity:1}
 .err{background:#1C1414;border:1px solid #5A2E2E;color:#FFC9C9;padding:12px 16px;border-radius:12px;font-size:14px}
 .plus{width:32px;padding:0;font-size:16px;line-height:1}
+[hidden]{display:none!important}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:20}
 .sheet{width:100%;max-width:520px;background:#161C28;border:1px solid var(--line2);border-radius:22px 22px 0 0;padding:20px 20px 28px;display:flex;flex-direction:column;gap:14px}
 .sheet h3{margin:0;font-size:17px}.sheet .row{display:flex;flex-wrap:wrap;gap:8px}
@@ -110,7 +111,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "5";
+const VERSION = "6";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
