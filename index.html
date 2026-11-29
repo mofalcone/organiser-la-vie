@@ -53,6 +53,7 @@ footer{color:var(--mut);font-size:12px;display:flex;justify-content:space-betwee
 [hidden]{display:none!important}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:20}
 .sheet{width:100%;max-width:520px;background:#161C28;border:1px solid var(--line2);border-radius:22px 22px 0 0;padding:20px 20px 28px;display:flex;flex-direction:column;gap:14px}
+.sheet{max-height:92vh;overflow:auto}#gp-l li{flex-wrap:nowrap!important}#gp-l li .t{flex:1 1 auto}
 .sheet h3{margin:0;font-size:17px}.sheet .row{display:flex;flex-wrap:wrap;gap:8px}
 .sheet input{height:44px;border-radius:12px;border:1px solid var(--line2);background:#0F131C;color:var(--txt);padding:0 12px;font:inherit;font-size:15px;flex:1}
 details summary{cursor:pointer;color:var(--mut2);font-size:14px}
@@ -82,7 +83,8 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 .lune{position:absolute;left:50%;top:0;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#C9D1DE;transform-origin:3px calc(var(--s) / 2 + 13px)}
 .systeme:hover .lunes{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.lunes,.soleil-c,.boule.panne::after{animation:none!important}}
-.aide{color:var(--mut);font-size:12.5px;text-align:center;margin-top:8px}
+.aide{color:var(--mut);font-size:12.5px;text-align:center;margin-top:8px}.aide a{color:var(--gold)}
+.pastille{width:30px;height:30px;border-radius:50%;border:2px solid transparent;padding:0}.pastille[aria-pressed=true]{border-color:#fff}
 #brief li .t b{font-weight:550}
 </style>
 </head>
@@ -120,7 +122,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
       <div class="rot" id="rot"></div>
       <button class="soleil-c" id="soleil" aria-label="Tout afficher">Vous</button>
     </div>
-    <div class="aide">Touchez une planète pour n'afficher qu'elle · le soleil pour tout revoir</div>
+    <div class="aide">Touchez une planète pour n'afficher qu'elle · le soleil pour tout revoir · <a href="#" id="gerer-pl">Ajouter ou retirer une planète</a></div>
   </div>
   <section class="panel attn" id="brief" aria-label="L'essentiel aujourd'hui"><h2>L'essentiel aujourd'hui <small id="n-brief"></small></h2><ul id="brief-l"></ul></section>
 </div>
@@ -140,6 +142,15 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<div class="sheet-bg" id="sheet-pl" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="gp-t">
+  <h3 id="gp-t">Vos planètes</h3>
+  <ul id="gp-l" style="margin:0"></ul>
+  <div id="gp-suppr" hidden style="background:#1C1414;border:1px solid #5A2E2E;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px"></div>
+  <div><div class="sub" style="margin:0 0 6px;font-size:13px">Nouvelle planète</div>
+    <div class="row"><input id="gp-nom" maxlength="40" placeholder="Ex. Sport, Associatif, Voyages"><button class="mini" id="gp-ajout" style="height:44px">Ajouter</button></div>
+    <div class="row" id="gp-coul" style="margin-top:10px"></div></div>
+  <div class="row"><button class="mini" id="gp-fermer" style="height:44px;margin-left:auto">Fermer</button></div>
+</div></div>
 <div class="sheet-bg" id="sheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t">
   <h3 id="sh-t">Reclasser</h3><div class="sub" id="sh-nom" style="margin:0;font-size:14px"></div>
   <div><div class="sub" style="margin:0 0 6px;font-size:13px">Changer de planète</div><div class="row" id="sh-pl"></div></div>
@@ -151,11 +162,17 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "8";
+const VERSION = "9";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
-const coul = p => COUL[(p||"").toLowerCase()] || ["#9AA3B2","#1A2030","#DCE1EA"];
+const cleP = t => (t||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/’/g,"'").toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+function melange(h, v, x){ const a = h.match(/\w\w/g).map(c=>parseInt(c,16)), b = v.match(/\w\w/g).map(c=>parseInt(c,16));
+  return "#" + a.map((c,i)=>Math.round(c*(1-x)+b[i]*x).toString(16).padStart(2,"0")).join(""); }
+const teintes = h => [h, melange(h,"#0B0E14",.82), melange(h,"#FFFFFF",.3)];
+const coul = p => { const k = cleP(p), pl = (window.__planetes||[]).find(x=>x.cle===k); return pl ? teintes(pl.couleur) : COUL[k] || ["#9AA3B2","#1A2030","#DCE1EA"]; };
+const PALETTE = ["#7FB2FF","#B79CFF","#FF9F7A","#E8D27A","#7FD6C8","#F28DB2","#8FD36B","#5FC6F0","#F0A35E","#C3CAD6"];
+const DEPART = [["Pro clinique","#7FB2FF"],["Pro entrepreneur","#B79CFF"],["Famille & maison","#FF9F7A"],["Patrimoine & admin","#E8D27A"],["Infrastructure","#7FD6C8"]];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pill = p => p ? `<span class="pl" style="background:${coul(p)[1]};color:${coul(p)[2]}">${esc(p)}</span>` : "";
 const MOIS = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
@@ -166,18 +183,21 @@ function echeance(iso){ if(!iso) return ""; const n = jours(iso); if(n<0) return
 let data = null, filtre = null;
 const toast = m => { const t = document.getElementById("toast"); t.textContent = m; t.classList.add("on"); setTimeout(()=>t.classList.remove("on"), 2200); };
 async function tour(){
-  const [c,a,t,f,g] = await Promise.all([
+  const [c,a,t,f,g,pz] = await Promise.all([
     sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia").is("confie_a",null).eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
     sb.from("projets").select("id,titre,planete,statut,machine").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
     sb.from("taches").select("id,titre,planete,echeance,projet_id,projet:projets(titre,confie_a)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
     sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu").neq("statut","termine").order("cree_le"),
-    sb.from("projets").select("id,titre,planete,confie_a").not("confie_a","is",null).not("statut","in","(accompli,arrete,abandonne)")]);
-  for (const r of [c,a,t,f,g]) if (r.error) throw r.error;
+    sb.from("projets").select("id,titre,planete,confie_a").not("confie_a","is",null).not("statut","in","(accompli,arrete,abandonne)"),
+    sb.from("planetes").select("id,nom,cle,couleur,ordre").order("ordre")]);
+  for (const r of [c,a,t,f,g,pz]) if (r.error) throw r.error;
+  if (!pz.data.length){ await sb.from("planetes").insert(DEPART.map(([n,c],i)=>({nom:n,cle:cleP(n),couleur:c,ordre:i+1}))); return tour(); }
+  window.__planetes = pz.data;
   const ids = a.data.map(x=>x.id), der = {};
   if (ids.length){ const {data:ps} = await sb.from("passages").select("projet_id,quand,resultat,detail").in("projet_id",ids).order("quand",{ascending:false});
     for (const x of ps||[]) if(!der[x.projet_id]) der[x.projet_id] = [parisIso(x.quand),x.resultat,x.detail].filter(Boolean).join(" · "); }
   return { chantiers:c.data, automatisations:a.data.map(x=>({...x,dernier_passage:der[x.id]||null})),
-    vous_attend:t.data.filter(x=>!x.projet?.confie_a).map(x=>({id:x.id,projet_id:x.projet_id,titre:x.titre,planete:x.planete,echeance:x.echeance,projet:x.projet?.titre??null})), file_des_ia:f.data, confies:g.data };
+    vous_attend:t.data.filter(x=>!x.projet?.confie_a).map(x=>({id:x.id,projet_id:x.projet_id,titre:x.titre,planete:x.planete,echeance:x.echeance,projet:x.projet?.titre??null})), file_des_ia:f.data, confies:g.data, planetes:pz.data };
 }
 // Affiche les horodatages en heure de Paris.
 function parisIso(ts){ const d=new Date(ts); const p=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d); return p.replace(" ","T"); }
@@ -224,7 +244,7 @@ function rendre(){
 const T0 = Date.now(), TOUR = 360, TOUR_LUNE = 50;
 function dessinerSysteme(){
   const el = document.getElementById("systeme"), rot = document.getElementById("rot");
-  const noms = [...new Set([...PLANETES_STD, ...[...data.chantiers,...data.automatisations,...data.vous_attend].map(x=>x.planete).filter(Boolean)])];
+  const noms = nomsPlanetes();
   const W = el.clientWidth, ech = Math.min(1, W / 470), compact = W < 420;
   const R = W * (compact ? 0.35 : 0.39), t = (Date.now() - T0) / 1000;
   el.classList.toggle("compact", compact); el.style.setProperty("--sun", Math.round(92 * ech) + "px");
@@ -276,7 +296,11 @@ function dessinerBrief(){
     : `<div class="empty">Rien d'urgent cette semaine. Gardez ce temps pour vous.</div>`;
 }
 window.addEventListener("resize", () => { if (data) dessinerSysteme(); });
-const PLANETES_STD = ["Pro clinique","Pro entrepreneur","Famille & maison","Patrimoine & admin","Infrastructure"];
+// Planètes de l'utilisateur, plus celles qui portent encore des éléments sans être déclarées.
+function nomsPlanetes(){ const vus = new Set(), l = [];
+  for (const n of [...data.planetes.map(x=>x.nom), ...[...data.chantiers,...data.automatisations,...data.vous_attend].map(x=>x.planete).filter(Boolean)])
+    { const k = cleP(n); if (!vus.has(k)) { vus.add(k); l.push(n); } }
+  return l; }
 let cible = null;
 async function majProjet(champs, msg){ const r = await sb.from("projets").update({...champs, maj_le:new Date().toISOString()}).eq("id", cible); document.getElementById("sheet").hidden = true;
   if (r.error) toast("Impossible pour l'instant."); else { toast(msg); charger(); } }
@@ -284,7 +308,7 @@ document.addEventListener("click", async e => {
   const rc = e.target.closest("[data-reclasser]"); if (rc){ cible = rc.dataset.reclasser;
     const p = [...data.chantiers, ...data.automatisations].find(x=>x.id===cible) || data.vous_attend.find(x=>x.projet_id===cible) || {};
     document.getElementById("sh-nom").textContent = p.projet || p.titre || "";
-    document.getElementById("sh-pl").innerHTML = PLANETES_STD.map(n => `<button class="chip" aria-pressed="${n===p.planete}" data-pl="${esc(n)}"><span class="dot" style="background:${coul(n)[0]}"></span>${esc(n)}</button>`).join("");
+    document.getElementById("sh-pl").innerHTML = data.planetes.map(x=>x.nom).map(n => `<button class="chip" aria-pressed="${n===p.planete}" data-pl="${esc(n)}"><span class="dot" style="background:${coul(n)[0]}"></span>${esc(n)}</button>`).join("");
     document.getElementById("sh-qui").value = ""; document.getElementById("sheet").hidden = false; return; }
   const pl = e.target.closest("[data-pl]"); if (pl){ const n = pl.dataset.pl; const k = n.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
     await sb.from("taches").update({ planete:n }).eq("projet_id", cible);
@@ -293,6 +317,13 @@ document.addEventListener("click", async e => {
   if (e.target.id==="sh-fini"){ await majProjet({ statut:"accompli" }, "Bravo, c'est terminé."); return; }
   if (e.target.id==="sh-abandon"){ await majProjet({ statut:"abandonne" }, "Abandonné."); return; }
   if (e.target.id==="sh-annuler" || e.target.id==="sheet"){ document.getElementById("sheet").hidden = true; return; }
+  if (e.target.id==="gerer-pl"){ e.preventDefault(); ouvrirPlanetes(); return; }
+  if (e.target.id==="gp-fermer" || e.target.id==="sheet-pl"){ document.getElementById("sheet-pl").hidden = true; return; }
+  const sw = e.target.closest("[data-coul]"); if (sw){ couleurChoisie = sw.dataset.coul; ouvrirPlanetes(true); return; }
+  if (e.target.id==="gp-ajout"){ await ajouterPlanete(); return; }
+  const sp = e.target.closest("[data-suppr-pl]"); if (sp){ preparerSuppression(sp.dataset.supprPl); return; }
+  if (e.target.id==="gp-ok-suppr"){ await supprimerPlanete(); return; }
+  if (e.target.id==="gp-annuler-suppr"){ document.getElementById("gp-suppr").hidden = true; return; }
   const rp = e.target.closest("[data-reprendre]"); if (rp){ cible = rp.dataset.reprendre; await majProjet({ confie_a:null }, "Vous le reprenez."); return; }
   const bp = e.target.closest("[data-planete]"); if (bp){ filtre = filtre === bp.dataset.planete ? null : bp.dataset.planete; rendre(); return; }
   if (e.target.closest("#soleil")){ filtre = null; rendre(); return; }
@@ -301,6 +332,43 @@ document.addEventListener("click", async e => {
 });
 document.getElementById("dict").addEventListener("submit", async e => { e.preventDefault(); const i = document.getElementById("envie"); const v = i.value.trim(); if(!v) return;
   try { const r = await sb.from("demandes").insert({texte:v.slice(0,500)}); if(r.error) throw r.error; i.value = ""; toast("Confié à vos IA."); charger(); } catch { toast("Impossible pour l'instant."); } });
+// Ajouter ou retirer une planète.
+let couleurChoisie = null, aSupprimer = null;
+function contenu(nom){ const k = cleP(nom), de = x => cleP(x.planete) === k;
+  return data.chantiers.filter(de).length + data.automatisations.filter(de).length + data.vous_attend.filter(de).length + data.file_des_ia.filter(de).length + (data.confies||[]).filter(de).length; }
+function ouvrirPlanetes(garder){
+  const libres = PALETTE.filter(c => !data.planetes.some(p=>p.couleur===c));
+  if (!couleurChoisie || !garder) couleurChoisie = libres[0] || PALETTE[0];
+  document.getElementById("gp-l").innerHTML = data.planetes.map(p => { const n = contenu(p.nom);
+    return `<li><span class="dot" style="background:${p.couleur};margin-top:6px"></span><div class="t"><b>${esc(p.nom)}</b><span>${n ? n+" élément"+(n>1?"s":"") : "vide"}</span></div><button class="mini" data-suppr-pl="${esc(p.id)}">Retirer</button></li>`; }).join("");
+  document.getElementById("gp-coul").innerHTML = PALETTE.map(c => `<button class="pastille" style="background:${c}" data-coul="${c}" aria-label="Couleur ${c}" aria-pressed="${c===couleurChoisie}"></button>`).join("");
+  if (!garder) { document.getElementById("gp-suppr").hidden = true; document.getElementById("gp-nom").value = ""; }
+  document.getElementById("sheet-pl").hidden = false; }
+async function ajouterPlanete(){ const nom = document.getElementById("gp-nom").value.trim(); if (!nom) return;
+  if (data.planetes.some(p => p.cle === cleP(nom))) { toast("Cette planète existe déjà."); return; }
+  if (data.planetes.length >= 9) { toast("9 planètes au maximum, pour garder la lisibilité."); return; }
+  const r = await sb.from("planetes").insert({ nom, cle:cleP(nom), couleur:couleurChoisie, ordre:Math.max(0,...data.planetes.map(p=>p.ordre))+1 });
+  if (r.error) { toast("Impossible pour l'instant."); return; }
+  toast(nom + " rejoint votre système solaire."); await charger(); ouvrirPlanetes(); }
+function preparerSuppression(id){ const p = data.planetes.find(x=>x.id===id); if (!p) return; aSupprimer = p;
+  const n = contenu(p.nom), autres = data.planetes.filter(x=>x.id!==id), z = document.getElementById("gp-suppr");
+  if (!autres.length) { toast("Il faut garder au moins une planète."); return; }
+  z.innerHTML = n
+    ? `<b style="font-size:14px">Retirer « ${esc(p.nom)} » ?</b><span class="sub" style="margin:0;font-size:13px">Ses ${n} élément${n>1?"s":""} seront déplacés vers :</span>
+       <select id="gp-dest" style="height:44px;border-radius:12px;border:1px solid var(--line2);background:#0F131C;color:var(--txt);padding:0 10px;font:inherit">${autres.map(x=>`<option>${esc(x.nom)}</option>`).join("")}</select>
+       <div class="row"><button class="mini" id="gp-ok-suppr" style="height:44px;border-color:var(--red);color:#FFC9C9">Déplacer et retirer</button><button class="mini" id="gp-annuler-suppr" style="height:44px">Annuler</button></div>`
+    : `<b style="font-size:14px">Retirer « ${esc(p.nom)} » ? Elle est vide.</b><div class="row"><button class="mini" id="gp-ok-suppr" style="height:44px;border-color:var(--red);color:#FFC9C9">Retirer</button><button class="mini" id="gp-annuler-suppr" style="height:44px">Annuler</button></div>`;
+  z.hidden = false; }
+async function supprimerPlanete(){ const p = aSupprimer; if (!p) return; const sel = document.getElementById("gp-dest");
+  try {
+    if (sel) { const dest = sel.value, k = cleP(dest);
+      for (const [t, champs] of [["projets",{planete:dest, cle_planete:k}],["taches",{planete:dest}],["demandes",{planete:dest}]]) {
+        const r = await sb.from(t).update(champs).eq("planete", p.nom); if (r.error) throw r.error; } }
+    const r = await sb.from("planetes").delete().eq("id", p.id); if (r.error) throw r.error;
+    if (filtre === p.cle) filtre = null;
+    toast(sel ? `« ${p.nom} » retirée, contenu déplacé vers ${sel.value}.` : `« ${p.nom} » retirée.`);
+    await charger(); ouvrirPlanetes();
+  } catch { toast("Impossible pour l'instant."); } }
 let timer = null;
 async function demarrer(){
   const { data:{ session } } = await sb.auth.getSession();
