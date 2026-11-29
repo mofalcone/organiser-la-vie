@@ -173,6 +173,8 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
       <datalist id="eq-connus"></datalist>
       <div class="row"><span class="sub" style="margin:0;font-size:12px;flex:1">Jamais de patient ici : l'équipe sert aux projets, pas au suivi médical.</span><button class="mini" id="eq-ok" style="height:44px">Ajouter</button></div>
     </div></div>
+  <div id="pr-temps" hidden><div class="sub" style="margin:0 0 6px;font-size:13px">Temps que ce circuit vous fait gagner à chaque passage</div>
+    <div class="row"><input id="pr-min" type="number" min="0" max="1440" inputmode="numeric" style="max-width:120px"><span class="sub" style="margin:0;align-self:center">minutes</span><button class="mini" id="pr-min-ok" style="height:44px">Enregistrer</button><span class="sub" id="pr-min-note" style="margin:0;font-size:12px;align-self:center"></span></div></div>
   <div><div class="sub" style="margin:0 0 6px;font-size:13px">Partager ce projet</div>
     <div class="row"><button class="mini" id="inv-creer" style="height:44px">Envoyer un lien d'invitation</button><span class="sub" id="inv-etat" style="margin:0;font-size:12.5px;align-self:center"></span></div>
     <div class="sub" style="margin:6px 0 0;font-size:12px">La personne voit uniquement ce projet (étape, tâches) et peut vous laisser un mot. Lien valable 60 jours.</div></div>
@@ -205,7 +207,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "23";
+const VERSION = "24";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -229,7 +231,7 @@ async function tour(){
   const depuis = new Date(Date.now() - 90*864e5).toISOString();
   const [c,a,t,f,g,pz,ac,tf,cm] = await Promise.all([
     sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia,conversation,revu_le,maj_le").is("confie_a",null).eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
-    sb.from("projets").select("id,titre,planete,statut,machine,prochaine_etape,conversation,nature").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
+    sb.from("projets").select("id,titre,planete,statut,machine,prochaine_etape,conversation,nature,minutes_par_passage,minutes_estimees").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
     sb.from("taches").select("id,titre,planete,echeance,projet_id,projet:projets(titre,confie_a)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
     sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu,lien").not("statut","in","(termine,abandonne)").order("cree_le"),
     sb.from("projets").select("id,titre,planete,confie_a").not("confie_a","is",null).not("statut","in","(accompli,arrete,abandonne)"),
@@ -240,9 +242,13 @@ async function tour(){
   for (const r of [c,a,t,f,g,pz,ac,tf,cm]) if (r.error) throw r.error;
   if (!pz.data.length){ await sb.from("planetes").insert(DEPART.map(([n,c],i)=>({nom:n,cle:cleP(n),couleur:c,ordre:i+1}))); return tour(); }
   window.__planetes = pz.data;
-  const ids = a.data.map(x=>x.id), der = {};
+  const ids = a.data.map(x=>x.id), der = {}; let passages = [];
   if (ids.length){ const {data:ps} = await sb.from("passages").select("projet_id,quand,resultat,detail").in("projet_id",ids).order("quand",{ascending:false});
+    passages = ps || [];
     for (const x of ps||[]) if(!der[x.projet_id]) der[x.projet_id] = [parisIso(x.quand),x.resultat,x.detail].filter(Boolean).join(" · "); }
+  const semaine = new Date(Date.now() - 7*864e5).toISOString();
+  const { count: demandesSemaine } = await sb.from("demandes").select("id",{count:"exact",head:true}).in("statut",["a_valider","termine"]).gte("maj_le", semaine);
+  window.__temps = { passages, demandesSemaine: demandesSemaine || 0 };
   return { chantiers:c.data, automatisations:a.data.map(x=>({...x,dernier_passage:der[x.id]||null})),
     vous_attend:t.data.filter(x=>!x.projet?.confie_a).map(x=>({id:x.id,projet_id:x.projet_id,titre:x.titre,planete:x.planete,echeance:x.echeance,projet:x.projet?.titre??null})), file_des_ia:f.data, confies:g.data, planetes:pz.data, accomplis:ac.data.map(x=>({...x, maj_le:x.termine_le})), faits:tf.data, motsNonLus:cm.data };
 }
@@ -258,9 +264,10 @@ function rendre(){
   const pannes = aut.filter(a => /· echec/.test(a.dernier_passage||""));
   const resume = [];
   resume.push(att.length ? `${att.length} chose${att.length>1?"s":""} vous attend${att.length>1?"ent":""}` : "Rien ne vous attend");
-  resume.push(pannes.length ? `${pannes.length} automatisation${pannes.length>1?"s":""} en échec` : "vos automatisations tournent normalement");
+  resume.push(pannes.length ? `${pannes.length} circuit${pannes.length>1?"s":""} en échec` : "vos circuits tournent normalement");
   const semaine = [...data.accomplis, ...data.faits].filter(x => f(x) && x.maj_le && Date.now() - new Date(x.maj_le) < 7*864e5).length;
   if (semaine) resume.push(`${semaine} chose${semaine>1?"s":""} accomplie${semaine>1?"s":""} cette semaine`);
+  const tr = tempsRendu(f); if (tr.min >= 5) resume.push(`≈ ${duree(tr.min)} de temps rendu cette semaine`);
   const enCours = fil.filter(x=>x.statut==="en_cours").length; if(enCours) resume.push(`${enCours} demande${enCours>1?"s":""} en cours chez vos IA`);
   document.getElementById("resume").textContent = resume.join(" · ") + ".";
   // planètes
@@ -348,8 +355,10 @@ function dessinerBrief(){
   items.sort((a,b) => a.o - b.o);
   const vus = new Set(), l = items.filter(x => !vus.has(x.t) && vus.add(x.t)).slice(0, 5);
   document.getElementById("n-brief").textContent = l.length || "";
-  document.getElementById("brief-l").innerHTML = l.length ? l.map(x => `<li><span class="dot" style="background:${x.c};margin-top:6px"></span><div class="t"><b ${x.ouvrir?`class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(x.ouvrir)}"`:""}>${esc(x.t)}</b><span>${esc(x.s)}</span></div>${pill(x.p)}</li>`).join("")
-    : `<div class="empty">Rien d'urgent cette semaine. Gardez ce temps pour vous.</div>`;
+  const tr = tempsRendu(null);
+  const ligneTemps = tr.min >= 5 ? `<li style="margin-top:4px"><span style="color:var(--green);flex:none">⏱</span><div class="t"><b>≈ ${duree(tr.min)} de temps rendu cette semaine</b><span>${tr.n} passage${tr.n>1?"s":""} de circuits${tr.dem ? ` · ${tr.dem} demande${tr.dem>1?"s":""} traitée${tr.dem>1?"s":""} par vos IA` : ""}${tr.estime ? " · temps estimés, ajustables dans chaque fiche" : ""}</span></div></li>` : "";
+  document.getElementById("brief-l").innerHTML = (l.length ? l.map(x => `<li><span class="dot" style="background:${x.c};margin-top:6px"></span><div class="t"><b ${x.ouvrir?`class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(x.ouvrir)}"`:""}>${esc(x.t)}</b><span>${esc(x.s)}</span></div>${pill(x.p)}</li>`).join("")
+    : `<div class="empty">Rien d'urgent cette semaine. Gardez ce temps pour vous.</div>`) + ligneTemps;
 }
 window.addEventListener("resize", () => { if (data) dessinerSysteme(); });
 // Planètes de l'utilisateur, plus celles qui portent encore des éléments sans être déclarées.
@@ -386,6 +395,9 @@ document.addEventListener("click", async e => {
   if (e.target.id==="pr-ia"){ await faireAvancer(); return; }
   if (e.target.id==="eq-ajout"){ e.preventDefault(); const f = document.getElementById("eq-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("eq-nom").focus(); return; }
   if (e.target.id==="eq-ok"){ await ajouterPersonne(); return; }
+  if (e.target.id==="pr-min-ok"){ const v = parseInt(document.getElementById("pr-min").value, 10);
+    const r = await sb.from("projets").update({ minutes_par_passage: Number.isFinite(v) ? Math.max(0, Math.min(1440, v)) : null, minutes_estimees:false }).eq("id", projetOuvert.id);
+    if (r.error) toast("Impossible pour l'instant."); else { document.getElementById("pr-min-note").textContent = ""; toast("Temps enregistré."); charger(); } return; }
   if (e.target.id==="inv-creer"){ await inviter(); return; }
   if (e.target.id==="inv-couper"){ e.preventDefault(); await sb.from("invitations").update({ revoque:true }).eq("projet_id", projetOuvert.id).eq("revoque", false); toast("Liens désactivés."); chargerPartage(); return; }
   const rt = e.target.closest("[data-retirer-pers]"); if (rt){ await sb.from("projet_personnes").delete().eq("projet_id", projetOuvert.id).eq("personne_id", rt.dataset.retirerPers); chargerEquipe(); return; }
@@ -490,6 +502,8 @@ function ouvrirProjet(id){ const p = [...data.chantiers, ...data.automatisations
   document.getElementById("pr-t").textContent = p.titre;
   const der = p.dernier_passage ? (() => { const [qd,res,...det] = p.dernier_passage.split(" · "); return `Dernier passage : ${res==="echec"?"échec":res==="reussi"?"réussi":"rien à faire"} le ${quand(qd)}${det.length?" ("+det.join(" · ")+")":""}`; })() : "";
   document.getElementById("pr-etat").textContent = [p.planete, der, p.prochaine_etape ? "Prochaine étape : " + p.prochaine_etape : ""].filter(Boolean).join(" · ");
+  const circ = data.automatisations.some(a => a.id === p.id && a.nature !== "service"); document.getElementById("pr-temps").hidden = !circ;
+  if (circ) { document.getElementById("pr-min").value = p.minutes_par_passage ?? ""; document.getElementById("pr-min-note").textContent = p.minutes_estimees ? "estimation à confirmer" : ""; }
   dessinerConversation(); document.getElementById("eq-form").hidden = true; chargerEquipe(); chargerPartage(); document.getElementById("sheet-pr").hidden = false; }
 function dessinerConversation(){ const p = projetOuvert, z = document.getElementById("pr-conv");
   z.innerHTML = p.conversation
@@ -610,6 +624,15 @@ async function trier(choix){ const x = pile[0]; if (!x) return;
   if (r.error) { toast("Impossible pour l'instant."); carte(); return; }
   toast({ reveiller:"Réveillé : c'est un chantier.", garder:"Gardé en sommeil.", fini:"Bravo : direction « Accompli » ★", abandon:"Abandonné." }[choix]);
   pile.shift(); triFaits++; carte(); }
+// Temps rendu : passages réussis des 7 derniers jours × minutes gagnées par passage, + 20 min par demande traitée par vos IA.
+const MIN_PAR_DEMANDE = 20;
+function duree(m){ m = Math.round(m); const h = Math.floor(m/60), r = m % 60; return h ? `${h} h${r ? " " + String(r).padStart(2,"0") : ""}` : `${r} min`; }
+function tempsRendu(f){ const t = window.__temps || { passages:[], demandesSemaine:0 }, depuis = Date.now() - 7*864e5;
+  const parId = Object.fromEntries(data.automatisations.filter(f || (() => true)).map(a => [a.id, a])); let min = 0, n = 0, estime = false;
+  for (const p of t.passages) { const a = parId[p.projet_id]; if (!a || !a.minutes_par_passage || p.resultat !== "reussi" || new Date(p.quand) < depuis) continue;
+    min += a.minutes_par_passage; n++; if (a.minutes_estimees) estime = true; }
+  const dem = filtre ? 0 : t.demandesSemaine; min += dem * MIN_PAR_DEMANDE;
+  return { min, n, dem, estime }; }
 let timer = null;
 async function demarrer(){
   const { data:{ session } } = await sb.auth.getSession();
