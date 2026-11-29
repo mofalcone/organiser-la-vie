@@ -170,7 +170,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "12";
+const VERSION = "13";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -195,7 +195,7 @@ async function tour(){
     sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia,conversation").is("confie_a",null).eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
     sb.from("projets").select("id,titre,planete,statut,machine,prochaine_etape,conversation,nature").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
     sb.from("taches").select("id,titre,planete,echeance,projet_id,projet:projets(titre,confie_a)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
-    sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu").neq("statut","termine").order("cree_le"),
+    sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu,lien").neq("statut","termine").order("cree_le"),
     sb.from("projets").select("id,titre,planete,confie_a").not("confie_a","is",null).not("statut","in","(accompli,arrete,abandonne)"),
     sb.from("planetes").select("id,nom,cle,couleur,ordre").order("ordre")]);
   for (const r of [c,a,t,f,g,pz]) if (r.error) throw r.error;
@@ -245,10 +245,11 @@ function rendre(){
   const cf = data.confies||[]; document.getElementById("confies").innerHTML = cf.length ? `<details><summary>Confié à d'autres · ${cf.length}</summary><ul>${cf.map(x=>`<li><div class="t"><b>${esc(x.titre)}</b><span>${esc(x.confie_a)}</span></div><button class="mini" data-reprendre="${esc(x.id)}">Je reprends</button></li>`).join("")}</ul></details>` : "";
   // file des IA
   document.getElementById("n-file").textContent = fil.length || "";
-  const ST = {en_attente:["#6B7385","En attente · prochain passage de votre IA",""],en_cours:["var(--gold)","s'en occupe","live"],a_valider:["var(--green)","Prête · à relire",""]};
+  const ST = {en_attente:["#6B7385","En attente · votre IA passe toutes les 2 heures, de 8 h à 22 h",""],en_cours:["var(--gold)","s'en occupe","live"],a_valider:["var(--green)","Prête · à relire",""]};
   document.getElementById("file").innerHTML = fil.length ? fil.map(x => { const s = ST[x.statut]||["#6B7385",x.statut,""];
     const sous = x.statut==="en_cours" ? `${esc(x.ia||"Votre IA")} ${s[1]}${x.pris_le?" · pris en charge le "+esc(quand(x.pris_le)):""}` : x.statut==="a_valider" ? `${s[1]}${x.compte_rendu?" · "+esc(x.compte_rendu):""}` : s[1];
-    return `<li><span class="dot ${s[2]}" style="background:${s[0]};margin-top:6px"></span><div class="t"><b>${esc(x.texte)}</b><span>${sous}</span></div>${pill(x.planete)}</li>`; }).join("") : `<div class="empty">Dictez une envie en haut de la page : vos IA la prendront en charge.</div>`;
+    const act = x.statut==="a_valider" ? `${x.lien && /^https:\/\//.test(x.lien) ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}<button class="mini" data-valider="${esc(x.id)}">C'est bon</button>` : "";
+    return `<li><span class="dot ${s[2]}" style="background:${s[0]};margin-top:6px"></span><div class="t"><b>${esc(x.texte)}</b><span style="white-space:pre-line">${sous}</span></div>${pill(x.planete)}${act}</li>`; }).join("") : `<div class="empty">Dictez une envie en haut de la page : vos IA la prendront en charge.</div>`;
   document.getElementById("maj").textContent = "Mis à jour à " + d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
   dessinerSysteme(); dessinerBrief();
 }
@@ -329,6 +330,8 @@ document.addEventListener("click", async e => {
   if (e.target.id==="sh-fini"){ await majProjet({ statut:"accompli" }, "Bravo, c'est terminé."); return; }
   if (e.target.id==="sh-abandon"){ await majProjet({ statut:"abandonne" }, "Abandonné."); return; }
   if (e.target.id==="sh-annuler" || e.target.id==="sheet"){ document.getElementById("sheet").hidden = true; return; }
+  const vd = e.target.closest("[data-valider]"); if (vd){ vd.disabled = true; const r = await sb.from("demandes").update({ statut:"termine", maj_le:new Date().toISOString() }).eq("id", vd.dataset.valider);
+    if (r.error) { toast("Impossible pour l'instant."); vd.disabled = false; } else { toast("Bien noté."); charger(); } return; }
   const ov = e.target.closest("[data-ouvrir]"); if (ov){ ouvrirProjet(ov.dataset.ouvrir); return; }
   if (e.target.id==="pr-fermer" || e.target.id==="sheet-pr"){ document.getElementById("sheet-pr").hidden = true; return; }
   if (e.target.id==="pr-reprendre"){ await reprendre(false); return; }
