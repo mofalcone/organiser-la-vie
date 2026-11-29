@@ -124,7 +124,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
       <div class="rot" id="rot"></div>
       <button class="soleil-c" id="soleil" aria-label="Tout afficher">Vous</button>
     </div>
-    <div class="aide">Touchez une planète pour n'afficher qu'elle · le soleil pour tout revoir · <a href="#" id="gerer-pl">Ajouter ou retirer une planète</a></div>
+    <div class="aide">Touchez une planète pour n'afficher qu'elle · le soleil pour tout revoir · <a href="#" id="gerer-pl">Ajouter ou retirer une planète</a> · <a href="#" id="copier-consigne">Relier mes discussions Claude</a></div>
   </div>
   <section class="panel attn" id="brief" aria-label="L'essentiel aujourd'hui"><h2>L'essentiel aujourd'hui <small id="n-brief"></small></h2><ul id="brief-l"></ul></section>
 </div>
@@ -170,7 +170,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "14";
+const VERSION = "15";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -342,6 +342,9 @@ document.addEventListener("click", async e => {
   if (e.target.id==="pr-lien-changer"){ projetOuvert.conversation = null; dessinerConversation(); return; }
   if (e.target.id==="pr-ia"){ await faireAvancer(); return; }
   if (e.target.id==="pr-reclasser"){ document.getElementById("sheet-pr").hidden = true; const b = document.createElement("button"); b.dataset.reclasser = projetOuvert.id; document.body.appendChild(b); b.click(); b.remove(); return; }
+  if (e.target.id==="copier-consigne"){ e.preventDefault();
+    try { await navigator.clipboard.writeText(CONSIGNE_LIENS); toast("Consigne copiée : collez-la dans une nouvelle conversation de chaque projet Claude."); }
+    catch { prompt("Copiez cette consigne :", CONSIGNE_LIENS); } return; }
   if (e.target.id==="gerer-pl"){ e.preventDefault(); ouvrirPlanetes(); return; }
   if (e.target.id==="gp-fermer" || e.target.id==="sheet-pl"){ document.getElementById("sheet-pl").hidden = true; return; }
   const sw = e.target.closest("[data-coul]"); if (sw){ couleurChoisie = sw.dataset.coul; ouvrirPlanetes(true); return; }
@@ -419,6 +422,12 @@ async function faireAvancer(){ const p = projetOuvert;
   const r = await sb.from("demandes").insert({ texte: `Faire avancer « ${p.titre} »${p.prochaine_etape ? " : " + p.prochaine_etape : ""}${p.conversation ? " (discussion d'origine : " + p.conversation + ")" : ""}`.slice(0,500), planete: p.planete, projet_id: p.id });
   if (r.error) { toast("Impossible pour l'instant."); return; }
   document.getElementById("sheet-pr").hidden = true; toast("Confié à votre IA."); charger(); }
+const CONSIGNE_LIENS = `Relie les discussions de ce projet Claude à ma tour de contrôle « Organiser la vie ».
+1. Appelle lire_tour_de_controle pour avoir mes chantiers et circuits.
+2. Parcours les discussions de ce projet (recent_chats, puis conversation_search par mots-clés pour chaque sujet qui pourrait s'y trouver).
+3. Pour chaque sujet de la tour sans discussion reliée, si le rapprochement est clair, appelle mettre_a_jour_projet avec conversation = l'adresse https://claude.ai/chat/… de la discussion où il se traite (la plus récente si plusieurs). Ne remplace jamais un lien déjà renseigné, ne modifie rien d'autre.
+4. Si un sujet important de ce projet n'existe pas dans la tour, propose-le-moi sans le créer.
+5. Termine par un court bilan : sujets reliés, sujets douteux, sujets proposés.`;
 let timer = null;
 async function demarrer(){
   const { data:{ session } } = await sb.auth.getSession();
