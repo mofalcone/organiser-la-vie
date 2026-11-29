@@ -62,10 +62,10 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 .systeme{position:relative;width:min(100%,470px);aspect-ratio:1/1;margin:26px auto 46px;border-radius:50%;background:radial-gradient(circle at 50% 50%,rgba(245,181,68,.07),transparent 62%)}
 .orbite{position:absolute;inset:11%;border:1px dashed #2A3242;border-radius:50%}
 .soleil-c{position:absolute;left:50%;top:50%;width:var(--sun,92px);height:var(--sun,92px);margin:calc(var(--sun,92px) / -2) 0 0 calc(var(--sun,92px) / -2);border-radius:50%;border:none;background:radial-gradient(circle at 35% 32%,#FFF1C9,#FFC75A 45%,#E08A12);box-shadow:0 0 70px rgba(245,181,68,.45);color:#3A2606;font-weight:700;font-size:14px;z-index:2;animation:glow 4s ease-in-out infinite}
-.rot{position:absolute;inset:0;animation:spin 360s linear infinite}
+.rot{position:absolute;inset:0}
 @keyframes spin{to{transform:rotate(360deg)}}
 .pla{position:absolute;left:50%;top:50%;width:0;height:0}
-.corps{position:absolute;left:0;top:0;transform:translate(-50%,-50%);animation:spin 360s linear infinite reverse}
+.corps{position:absolute;left:0;top:0;transform:translate(-50%,-50%)}
 .corps-in{position:relative}
 .boule{position:relative;width:var(--s);height:var(--s);border-radius:50%;border:none;padding:0;transition:transform .2s,opacity .2s}
 .boule:hover{transform:scale(1.07)}
@@ -80,8 +80,8 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 .nom small{display:block;color:var(--mut);font-size:11px}
 .lunes{position:absolute;left:50%;top:50%;width:calc(var(--s) + 26px);height:calc(var(--s) + 26px);margin:calc((var(--s) + 26px) / -2) 0 0 calc((var(--s) + 26px) / -2);animation:spin 50s linear infinite;pointer-events:none}
 .lune{position:absolute;left:50%;top:0;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#C9D1DE;transform-origin:3px calc(var(--s) / 2 + 13px)}
-.systeme:hover .rot,.systeme:hover .corps,.systeme:hover .lunes{animation-play-state:paused}
-@media (prefers-reduced-motion:reduce){.rot,.corps,.lunes,.soleil-c,.boule.panne::after{animation:none!important}}
+.systeme:hover .lunes{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.lunes,.soleil-c,.boule.panne::after{animation:none!important}}
 .aide{color:var(--mut);font-size:12.5px;text-align:center;margin-top:8px}
 #brief li .t b{font-weight:550}
 </style>
@@ -151,7 +151,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "7";
+const VERSION = "8";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -230,7 +230,6 @@ function dessinerSysteme(){
   el.classList.toggle("compact", compact); el.style.setProperty("--sun", Math.round(92 * ech) + "px");
   el.querySelector(".orbite").style.inset = ((0.5 - R / W) * 100).toFixed(1) + "%";
   const delai = `-${(t % TOUR).toFixed(2)}s`, delaiL = `-${(t % TOUR_LUNE).toFixed(2)}s`;
-  rot.style.animationDelay = delai;
   document.getElementById("soleil").textContent = window.__prenom ? window.__prenom.split(/[-\s]/).map(x=>x[0]).join("").toUpperCase() : "Vous";
   rot.innerHTML = noms.map((n, i) => {
     const k = n.toLowerCase(), de = x => (x.planete||"").toLowerCase() === k;
@@ -242,14 +241,26 @@ function dessinerSysteme(){
     const a = -90 + i * 360 / noms.length, [c, , clair] = coul(n);
     const sous = [att ? `${att} vous attend${att>1?"ent":""}` : "", cha ? `${cha} chantier${cha>1?"s":""}` : "", aut.length ? `${aut.length} auto.` : ""].filter(Boolean).join(" · ") || "calme";
     const lunes = Array.from({length: Math.min(cha, 8)}, (_, j) => `<span class="lune" style="transform:rotate(${Math.round(j*360/Math.min(cha,8))}deg)"></span>`).join("");
-    return `<div class="pla" style="transform:rotate(${a}deg) translateX(${R}px) rotate(${-a}deg)">
-      <div class="corps" style="--s:${s}px;animation-delay:${delai}"><div class="corps-in">
+    return `<div class="pla" data-a="${a}">
+      <div class="corps" style="--s:${s}px"><div class="corps-in">
         <button class="boule${panne?" panne":""}${filtre && filtre!==k?" terne":""}" data-planete="${esc(k)}" aria-pressed="${filtre===k}" aria-label="${esc(n)} : ${esc(sous)}${panne?", une automatisation en échec":""}"
           style="background:radial-gradient(circle at 34% 30%,${clair},${c} 55%,${c}88 100%);box-shadow:0 0 ${Math.round(s/2.2)}px ${c}55">
           ${att ? `<span class="nb">${att}</span>` : ""}<span class="lunes" style="animation-delay:${delaiL}">${lunes}</span></button>
-        <div class="nom">${esc(n)}<small>${esc(sous)}</small></div></div></div></div>`;
+        <div class="nom">${esc(n)}</div></div></div></div>`;
   }).join("");
+  orbiteR = R; placer();
 }
+// Orbite animée en JavaScript : les noms restent toujours horizontaux. Pause au survol, onglet caché ou mouvement réduit.
+let orbiteR = 0, phase = 0, dernier = performance.now(), survol = false;
+const calme = matchMedia("(prefers-reduced-motion: reduce)");
+function placer(){ for (const el of document.querySelectorAll("#rot .pla")){ const a = (+el.dataset.a + phase) * Math.PI / 180;
+  el.style.transform = `translate(${(Math.cos(a) * orbiteR).toFixed(1)}px, ${(Math.sin(a) * orbiteR).toFixed(1)}px)`; } }
+function boucle(t){ const dt = (t - dernier) / 1000; dernier = t;
+  if (!survol && !calme.matches && !document.hidden) { phase = (phase + dt * 360 / TOUR) % 360; placer(); }
+  requestAnimationFrame(boucle); }
+requestAnimationFrame(boucle);
+document.getElementById("systeme").addEventListener("pointerenter", e => { if (e.pointerType === "mouse") survol = true; });
+document.getElementById("systeme").addEventListener("pointerleave", () => { survol = false; });
 // Brief : pannes, échéances à 7 jours, résultats à relire.
 function dessinerBrief(){
   const items = [];
