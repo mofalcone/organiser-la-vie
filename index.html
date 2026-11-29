@@ -131,7 +131,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
       <div class="rot" id="rot"></div>
       <button class="soleil-c" id="soleil" aria-label="Tout afficher">Vous</button>
     </div>
-    <div class="aide">Touchez une planète pour n'afficher qu'elle · le soleil pour tout revoir · <a href="#" id="gerer-pl">Ajouter ou retirer une planète</a> · <a href="#" id="copier-consigne">Relier mes discussions Claude</a></div>
+    <div class="aide">Touchez une planète pour n'afficher qu'elle · le soleil pour tout revoir · <a href="#" id="gerer-pl">Ajouter ou retirer une planète</a> · <a href="#" id="copier-consigne">Relier mes discussions Claude</a><span id="tri-lien"></span></div>
   </div>
   <section class="panel attn" id="brief" aria-label="L'essentiel aujourd'hui"><h2>L'essentiel aujourd'hui <small id="n-brief"></small></h2><ul id="brief-l"></ul></section>
 </div>
@@ -179,6 +179,20 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
   <div class="row"><button class="mini" id="pr-ia" style="height:44px">Faire avancer par mon IA</button><button class="mini" id="pr-nouv" style="height:44px">Nouvelle conversation</button></div>
   <div class="row"><button class="mini" id="pr-reclasser" style="height:44px">Reclasser…</button><button class="mini" id="pr-fermer" style="height:44px;margin-left:auto">Fermer</button></div>
 </div></div>
+<div class="sheet-bg" id="sheet-tri" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tri-t" style="gap:16px">
+  <div style="display:flex;justify-content:space-between;align-items:baseline"><h3 id="tri-t">Trier les idées en sommeil</h3><span class="sub" id="tri-n" style="margin:0;font-size:13px"></span></div>
+  <div id="tri-carte" style="background:#0F131C;border:1px solid var(--line2);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:8px"></div>
+  <div class="row">
+    <button class="mini" data-tri="reveiller" style="height:48px;flex:1;border-color:var(--gold);color:var(--gold)">Réveiller</button>
+    <button class="mini" data-tri="garder" style="height:48px;flex:1">Garder en sommeil</button>
+  </div>
+  <div class="row">
+    <button class="mini" data-tri="fini" style="height:44px;flex:1">C'est déjà fait</button>
+    <button class="mini" data-tri="abandon" style="height:44px;flex:1">Abandonner</button>
+  </div>
+  <div class="row"><button class="mini" data-tri="passer" style="height:40px">Plus tard</button><button class="mini" id="tri-fermer" style="height:40px;margin-left:auto">Fermer</button></div>
+  <div class="sub" style="margin:0;font-size:12px">« Réveiller » en fait un chantier actif. « Garder en sommeil » la laisse de côté 60 jours avant de vous la reproposer.</div>
+</div></div>
 <div class="sheet-bg" id="sheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t">
   <h3 id="sh-t">Reclasser</h3><div class="sub" id="sh-nom" style="margin:0;font-size:14px"></div>
   <div><div class="sub" style="margin:0 0 6px;font-size:13px">Changer de planète</div><div class="row" id="sh-pl"></div></div>
@@ -190,7 +204,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "21";
+const VERSION = "22";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -213,7 +227,7 @@ const toast = m => { const t = document.getElementById("toast"); t.textContent =
 async function tour(){
   const depuis = new Date(Date.now() - 90*864e5).toISOString();
   const [c,a,t,f,g,pz,ac,tf,cm] = await Promise.all([
-    sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia,conversation").is("confie_a",null).eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
+    sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia,conversation,revu_le,maj_le").is("confie_a",null).eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
     sb.from("projets").select("id,titre,planete,statut,machine,prochaine_etape,conversation,nature").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
     sb.from("taches").select("id,titre,planete,echeance,projet_id,projet:projets(titre,confie_a)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
     sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu,lien").not("statut","in","(termine,abandonne)").order("cree_le"),
@@ -239,7 +253,7 @@ function rendre(){
   const d = new Date(); document.getElementById("date").textContent = d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
   const h = d.getHours(); const prenom = (sb.auth && window.__prenom) || ""; document.getElementById("bonjour").textContent = (h<18?"Bonjour":"Bonsoir") + (prenom ? " "+prenom : "") + ".";
   const f = x => !filtre || (x.planete||"").toLowerCase() === filtre;
-  const att = data.vous_attend.filter(f), aut = data.automatisations.filter(f), cha = data.chantiers.filter(f), fil = data.file_des_ia.filter(f);
+  const att = data.vous_attend.filter(f), aut = data.automatisations.filter(f), cha = data.chantiers.filter(f).filter(x => x.statut !== "idee"), fil = data.file_des_ia.filter(f);
   const pannes = aut.filter(a => /· echec/.test(a.dernier_passage||""));
   const resume = [];
   resume.push(att.length ? `${att.length} chose${att.length>1?"s":""} vous attend${att.length>1?"ent":""}` : "Rien ne vous attend");
@@ -278,7 +292,7 @@ function rendre(){
     const act = x.statut==="a_valider" ? `${x.lien && /^https:\/\//.test(x.lien) ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(x.lien)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}<button class="mini" data-valider="${esc(x.id)}">C'est bon</button>` : x.statut==="en_attente" ? `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" title="Traiter tout de suite dans une conversation Claude" href="https://claude.ai/new?q=${encodeURIComponent(`Prends en charge tout de suite la demande « ${x.texte} » de ma file Organiser la vie : appelle prendre_demande (demande_id ${x.id}), fais le travail, puis rends compte avec terminer_demande.`)}">Maintenant</a><button class="mini plus" aria-label="Abandonner cette demande" title="Abandonner" data-abandon-dem="${esc(x.id)}">✕</button>` : "";
     return `<li><span class="dot ${s[2]}" style="background:${s[0]};margin-top:6px"></span><div class="t"><b>${esc(x.texte)}</b><span style="white-space:pre-line">${sous}</span></div>${pill(x.planete)}${act}</li>`; }).join("") : `<div class="empty">Dictez une envie en haut de la page : vos IA la prendront en charge.</div>`;
   document.getElementById("maj").textContent = "Mis à jour à " + d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
-  dessinerSysteme(); dessinerBrief();
+  dessinerSysteme(); dessinerBrief(); majLienTri();
 }
 // Système solaire : une seule orbite, taille de la planète = charge en cours, pastille dorée = ce qui vous attend, anneau rouge = automatisation en échec.
 const T0 = Date.now(), TOUR = 360, TOUR_LUNE = 50;
@@ -378,6 +392,9 @@ document.addEventListener("click", async e => {
   if (e.target.id==="copier-consigne"){ e.preventDefault();
     try { await navigator.clipboard.writeText(CONSIGNE_LIENS); toast("Consigne copiée : collez-la dans une nouvelle conversation de chaque projet Claude."); }
     catch { prompt("Copiez cette consigne :", CONSIGNE_LIENS); } return; }
+  if (e.target.id==="tri-ouvrir"){ e.preventDefault(); ouvrirTri(); return; }
+  if (e.target.id==="tri-fermer" || e.target.id==="sheet-tri"){ fermerTri(); return; }
+  const tb = e.target.closest("[data-tri]"); if (tb){ await trier(tb.dataset.tri); return; }
   if (e.target.id==="gerer-pl"){ e.preventDefault(); ouvrirPlanetes(); return; }
   if (e.target.id==="gp-fermer" || e.target.id==="sheet-pl"){ document.getElementById("sheet-pl").hidden = true; return; }
   const sw = e.target.closest("[data-coul]"); if (sw){ couleurChoisie = sw.dataset.coul; ouvrirPlanetes(true); return; }
@@ -558,6 +575,31 @@ async function inviter(){ const { data:{ session } } = await sb.auth.getSession(
 // Préremplir mail et téléphone quand on choisit une personne connue.
 document.getElementById("eq-nom").addEventListener("change", e => { const p = connus.find(x => cleP(x.nom) === cleP(e.target.value)); if (!p) return;
   if (p.email) document.getElementById("eq-mail").value = p.email; if (p.telephone) document.getElementById("eq-tel").value = p.telephone; });
+// Tri des idées en sommeil : une carte à la fois, une décision d'un geste.
+const A_TRIER = x => x.statut === "idee" && (!x.revu_le || Date.now() - new Date(x.revu_le) > 60*864e5);
+let pile = [], triFaits = 0;
+function majLienTri(){ const n = (data?.chantiers || []).filter(A_TRIER).length;
+  document.getElementById("tri-lien").innerHTML = n ? ` · <a href="#" id="tri-ouvrir">Trier ${n} idée${n>1?"s":""} en sommeil</a>` : ""; }
+function ouvrirTri(){ pile = data.chantiers.filter(A_TRIER).sort((a,b) => String(a.maj_le||"").localeCompare(String(b.maj_le||""))); triFaits = 0;
+  if (!pile.length) { toast("Aucune idée à trier."); return; } carte(); document.getElementById("sheet-tri").hidden = false; }
+function fermerTri(){ document.getElementById("sheet-tri").hidden = true; if (triFaits) charger(); }
+function carte(){ const x = pile[0];
+  if (!x) { document.getElementById("tri-carte").innerHTML = `<b style="font-size:17px">C'est trié.</b><span class="sub" style="margin:0">${triFaits} décision${triFaits>1?"s":""} prise${triFaits>1?"s":""}. Votre système solaire est plus léger.</span>`;
+    document.querySelectorAll("[data-tri]").forEach(b => b.disabled = true); document.getElementById("tri-n").textContent = ""; return; }
+  document.querySelectorAll("[data-tri]").forEach(b => b.disabled = false);
+  document.getElementById("tri-n").textContent = `${triFaits + 1} / ${triFaits + pile.length}`;
+  const age = x.maj_le ? Math.round((Date.now() - new Date(x.maj_le)) / 864e5) : null;
+  document.getElementById("tri-carte").innerHTML = `<div>${pill(x.planete)}</div><b style="font-size:18px;line-height:1.3">${esc(x.titre)}</b>
+    ${x.prochaine_etape ? `<span class="sub" style="margin:0">Dernière idée de suite : ${esc(x.prochaine_etape)}</span>` : ""}
+    ${age !== null && age > 1 ? `<span class="sub" style="margin:0;font-size:12.5px">Sans mouvement depuis ${age} jours</span>` : ""}`; }
+async function trier(choix){ const x = pile[0]; if (!x) return;
+  const champs = { reveiller:{ statut:"chantier" }, garder:{ revu_le:new Date().toISOString() }, fini:{ statut:"accompli" }, abandon:{ statut:"abandonne" } }[choix];
+  if (choix === "passer") { pile.push(pile.shift()); carte(); return; }
+  document.querySelectorAll("[data-tri]").forEach(b => b.disabled = true);
+  const r = await sb.from("projets").update({ ...champs, maj_le:new Date().toISOString() }).eq("id", x.id);
+  if (r.error) { toast("Impossible pour l'instant."); carte(); return; }
+  toast({ reveiller:"Réveillé : c'est un chantier.", garder:"Gardé en sommeil.", fini:"Bravo : direction « Accompli » ★", abandon:"Abandonné." }[choix]);
+  pile.shift(); triFaits++; carte(); }
 let timer = null;
 async function demarrer(){
   const { data:{ session } } = await sb.auth.getSession();
