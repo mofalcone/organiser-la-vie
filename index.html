@@ -236,6 +236,9 @@ details.repli>summary::after{content:" ›"}details.repli[open]>summary::after{c
 .lien-file{color:var(--mut2);font-size:12.5px}
 .col-droite{display:flex;flex-direction:column;gap:16px;min-width:0}
 @media (max-width:959px){.sys-wrap{display:flex!important;flex-direction:column}.sys-wrap>.col-droite{order:-1}}
+.ligne-m{all:unset;box-sizing:border-box;display:flex;gap:12px;align-items:center;width:100%;cursor:pointer;padding:4px 0;-webkit-tap-highlight-color:rgba(255,196,90,.15)}
+.ligne-m:active{opacity:.7}.ligne-m:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:10px}
+.ligne-m .t{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}.ligne-m .t b{font-weight:600}
 </style>
 </head>
 <body>
@@ -388,7 +391,7 @@ details.repli>summary::after{content:" ›"}details.repli[open]>summary::after{c
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "39";
+const VERSION = "40";
 // Nouvelle version : rechargement automatique (jamais pendant qu'une fiche est ouverte).
 function verifierVersion(){ fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => {
   if (v.version === VERSION) return; const ouverte = [...document.querySelectorAll(".sheet-bg")].some(x => !x.hidden);
@@ -426,7 +429,7 @@ async function tour(){
   const [c,a,t,f,g,pz,ac,tf,cm] = await Promise.all([
     sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,machine,ia,conversation,revu_le,maj_le").is("confie_a",null).eq("famille","chantier").not("statut","in","(accompli,arrete,abandonne)").order("echeance",{nullsFirst:false}),
     sb.from("projets").select("id,titre,planete,statut,machine,prochaine_etape,conversation,nature,minutes_par_passage,minutes_estimees").is("confie_a",null).eq("famille","automatisation").in("statut",["rodage","en_service"]),
-    sb.from("taches").select("id,titre,planete,echeance,projet_id,projet:projets(titre,confie_a)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
+    sb.from("taches").select("id,titre,planete,echeance,projet_id,projet:projets(titre,confie_a,statut)").eq("statut","vous_attend").order("echeance",{nullsFirst:false}),
     sb.from("demandes").select("id,texte,planete,statut,ia,pris_le,compte_rendu,lien,projet_id").not("statut","in","(termine,abandonne)").order("cree_le"),
     sb.from("projets").select("id,titre,planete,confie_a").not("confie_a","is",null).not("statut","in","(accompli,arrete,abandonne)"),
     sb.from("planetes").select("id,nom,cle,couleur,ordre").order("ordre"),
@@ -444,7 +447,7 @@ async function tour(){
   const { count: demandesSemaine } = await sb.from("demandes").select("id",{count:"exact",head:true}).in("statut",["a_valider","termine"]).gte("maj_le", semaine);
   window.__temps = { passages, demandesSemaine: demandesSemaine || 0 };
   return { chantiers:c.data, automatisations:a.data.map(x=>({...x,dernier_passage:der[x.id]||null})),
-    vous_attend:t.data.filter(x=>!x.projet?.confie_a).map(x=>({id:x.id,projet_id:x.projet_id,titre:x.titre,planete:x.planete,echeance:x.echeance,projet:x.projet?.titre??null})), file_des_ia:f.data, confies:g.data, planetes:pz.data, accomplis:ac.data.map(x=>({...x, maj_le:x.termine_le})), faits:tf.data, motsNonLus:cm.data };
+    vous_attend:t.data.filter(x=>!x.projet?.confie_a && !["abandonne","accompli","arrete"].includes(x.projet?.statut)).map(x=>({id:x.id,projet_id:x.projet_id,titre:x.titre,planete:x.planete,echeance:x.echeance,projet:x.projet?.titre??null})), file_des_ia:f.data, confies:g.data, planetes:pz.data, accomplis:ac.data.map(x=>({...x, maj_le:x.termine_le})), faits:tf.data, motsNonLus:cm.data };
 }
 // Affiche les horodatages en heure de Paris.
 function parisIso(ts){ const d=new Date(ts); const p=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d); return p.replace(" ","T"); }
@@ -558,7 +561,7 @@ function candidatsMaintenant(){ const c = [];
 function dessinerBrief(){
   const tous = candidatsMaintenant(), l = tous.slice(0, 3), reste = tous.length - l.length;
   document.getElementById("n-brief").textContent = "";
-  document.getElementById("brief-l").innerHTML = l.length ? `<div class="maint">${l.map((x,i) => `<li class="ouvrable" role="button" tabindex="0" ${x.tache?`data-tache="${esc(x.tache)}"`:x.ouvrir?`data-ouvrir="${esc(x.ouvrir)}"`:""}><span class="num-m">${i+1}</span><div class="t"><b>${esc(x.t)}</b><span class="pourquoi">${esc(x.pq)}</span></div>${pill(x.p)}<span class="chev" aria-hidden="true">›</span></li>`).join("")}</div>`
+  document.getElementById("brief-l").innerHTML = l.length ? `<div class="maint">${l.map((x,i) => `<li><button type="button" class="ligne-m" ${x.tache?`data-tache="${esc(x.tache)}"`:x.ouvrir?`data-ouvrir="${esc(x.ouvrir)}"`:`data-vue-aller="circuits"`}><span class="num-m">${i+1}</span><span class="t"><b>${esc(x.t)}</b><span class="pourquoi">${esc(x.pq)}</span></span>${pill(x.p)}<span class="chev" aria-hidden="true">›</span></button></li>`).join("")}</div>`
     : `<div class="empty">Rien qui presse. Gardez ce temps pour vous.</div>`;
   const ia = data.file_des_ia.filter(d => (d.statut === "en_attente" || d.statut === "en_cours") && !/^Proposer les étapes/.test(d.texte));
   const tr = tempsRendu(null), be = window.__reglages || {};
@@ -636,6 +639,7 @@ document.addEventListener("click", async e => {
     const r = await sb.from("taches").update({ statut:"fait", maj_le:new Date().toISOString() }).eq("id", t.id);
     if (r.error) toast("Impossible pour l'instant."); else { toast("Bien noté, c'est fait.", () => remettre("tache", t.id)); charger(); } return; }
   const ro = e.target.closest("[data-remettre]"); if (ro){ ro.disabled = true; const [ty, id] = ro.dataset.remettre.split(":"); await remettre(ty, id); return; }
+  const va = e.target.closest("[data-vue-aller]"); if (va){ montrerVue(va.dataset.vueAller); return; }
   const dp = e.target.closest("[data-deplier]"); if (dp){ etapeDepliee = etapeDepliee === dp.dataset.deplier ? null : dp.dataset.deplier; await chargerEtapes();
     if (etapeDepliee) setTimeout(() => document.getElementById("rep-" + etapeDepliee)?.focus(), 50); return; }
   const rp2 = e.target.closest("[data-repondre]"); if (rp2){ const id = rp2.dataset.repondre, i = document.getElementById("rep-" + id), v = i.value.trim(); if (!v) return;
@@ -772,7 +776,10 @@ async function supprimerPlanete(){ const p = aSupprimer; if (!p) return; const s
   } catch { toast("Impossible pour l'instant."); } }
 // Fiche projet : reprendre dans la conversation Claude d'origine, ou confier l'étape suivante à l'IA.
 let projetOuvert = null;
-function ouvrirProjet(id){ const p = [...data.chantiers, ...data.automatisations].find(x=>x.id===id); if (!p) return; projetOuvert = p;
+async function ouvrirProjet(id){ let p = [...data.chantiers, ...data.automatisations].find(x=>x.id===id);
+  if (!p) { const { data:q } = await sb.from("projets").select("id,titre,planete,statut,prochaine_etape,echeance,conversation,famille").eq("id", id).maybeSingle(); if (!q) { toast("Ce projet n'existe plus."); return; } p = q;
+    if (["abandonne","accompli","arrete"].includes(q.statut)) toast(q.statut === "abandonne" ? "Ce projet est abandonné : ↺ dans Accompli pour le reprendre." : "Ce projet est terminé."); }
+  projetOuvert = p;
   document.getElementById("pr-t").textContent = p.titre;
   const der = p.dernier_passage ? (() => { const [qd,res,...det] = p.dernier_passage.split(" · "); return `Dernier passage : ${res==="echec"?"échec":res==="reussi"?"réussi":"rien à faire"} le ${quand(qd)}${det.length?" ("+det.join(" · ")+")":""}`; })() : "";
   document.getElementById("pr-etat").textContent = [p.planete, der, p.prochaine_etape ? "Prochaine étape : " + p.prochaine_etape : ""].filter(Boolean).join(" · ");
