@@ -361,7 +361,7 @@ li.ouvrable{cursor:pointer}li.ouvrable .chev{color:var(--mut);font-size:22px;lin
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "32";
+const VERSION = "33";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -579,6 +579,7 @@ document.addEventListener("click", async e => {
     document.getElementById("et-titre").value = ""; chargerEtapes(); majProchaine(); return; }
   const ce = e.target.closest("[data-etape]"); if (ce){ const fait = ce.dataset.fait === "1";
     const idE = ce.dataset.etape; await sb.from("taches").update({ statut: fait ? "a_faire" : "fait", maj_le:new Date().toISOString() }).eq("id", idE); chargerEtapes(); await majProchaine(); charger(); if (!fait) toast("Étape faite.", () => remettre("tache", idE)); return; }
+  const ec = e.target.closest("[data-etape-conv]"); if (ec){ const et = etapesOuvertes.find(x => x.id === ec.dataset.etapeConv); if (et) await reprendre(false, et); return; }
   const ia = e.target.closest("[data-etape-ia]"); if (ia){ const t = ia.dataset.etapeIa;
     const r = await sb.from("demandes").insert({ texte:`Faire avancer « ${projetOuvert.titre} » : ${t}${projetOuvert.conversation ? " (discussion d'origine : " + projetOuvert.conversation + ")" : ""}`.slice(0,500), planete:projetOuvert.planete, projet_id:projetOuvert.id });
     toast(r.error ? "Impossible pour l'instant." : "Étape confiée à votre IA."); if (!r.error) charger(); return; }
@@ -696,12 +697,14 @@ function dessinerConversation(){ const p = projetOuvert, z = document.getElement
   z.innerHTML = p.conversation
     ? `<button class="claude" id="pr-reprendre" style="width:100%">Reprendre dans la discussion Claude</button><div class="sub" style="margin:6px 0 0;font-size:12.5px">La demande est copiée : collez-la dans la discussion qui s'ouvre. <a href="#" id="pr-lien-changer" style="color:var(--mut2)">Changer de discussion</a></div>`
     : `<div class="sub" style="margin:0 0 6px;font-size:13px">Discussion Claude de ce sujet : ouvrez-la dans Claude, copiez son adresse (claude.ai/chat/…) et collez-la ici, une seule fois.</div><div class="row"><input id="pr-lien" inputmode="url" placeholder="https://claude.ai/chat/…"><button class="mini" id="pr-lien-ok" style="height:44px">Enregistrer</button></div>`; }
-function texteReprise(p){ const der = p.dernier_passage ? " Dernier passage : " + p.dernier_passage.split(" · ").slice(1).join(", ") + "." : "";
-  return `On reprend « ${p.titre} ».${der}${p.prochaine_etape ? " Prochaine étape : " + p.prochaine_etape + "." : ""} Rends compte dans Organiser la vie quand c'est fait.`; }
-async function reprendre(nouvelle){ const t = texteReprise(projetOuvert);
+const COMPTE_RENDU = (p) => `\n\nQuand on aura avancé, mets à jour ma tour de contrôle « Organiser la vie » (connecteur Organiser_la_vie ; projet_id ${p.id}) : lire_projet pour voir les étapes ; mettre_a_jour_tache (statut « fait ») pour chaque étape terminée ; declarer_tache (projet_id) pour une nouvelle étape décidée ensemble ; mettre_a_jour_projet avec la prochaine étape. N'y mets ni nom de patient ni donnée de santé.`;
+function texteReprise(p, etape){ const der = p.dernier_passage ? " Dernier passage : " + p.dernier_passage.split(" · ").slice(1).join(", ") + "." : "";
+  if (etape) return `On reprend « ${p.titre} », étape : « ${etape.titre} » (tache_id ${etape.id}).${COMPTE_RENDU(p)}`;
+  return `On reprend « ${p.titre} ».${der}${p.prochaine_etape ? " Prochaine étape : " + p.prochaine_etape + "." : ""}${COMPTE_RENDU(p)}`; }
+async function reprendre(nouvelle, etape){ const t = texteReprise(projetOuvert, etape);
   try { await navigator.clipboard.writeText(t); } catch {}
   const url = nouvelle || !projetOuvert.conversation ? "https://claude.ai/new?q=" + encodeURIComponent(t) : projetOuvert.conversation;
-  window.open(url, "_blank"); toast(nouvelle ? "Nouvelle discussion ouverte." : "Demande copiée : collez-la dans la discussion."); }
+  window.open(url, "_blank"); toast(nouvelle || !projetOuvert.conversation ? "Discussion ouverte, demande déjà écrite." : "Demande copiée : collez-la dans la discussion qui s'ouvre."); }
 async function enregistrerConversation(){ const v = document.getElementById("pr-lien").value.trim().match(/https:\/\/claude\.ai\/[^\s]+/);
   if (!v) { toast("Collez une adresse qui commence par https://claude.ai/"); return; }
   const r = await sb.from("projets").update({ conversation: v[0] }).eq("id", projetOuvert.id);
@@ -781,7 +784,7 @@ async function chargerEtapes(){ const id = projetOuvert.id;
     const qui = x.qui ? `<span class="qui ${x.qui==="vous"?"vous":""}">${x.qui==="ia"?"Votre IA peut la faire":"Pour vous"}</span>` : "";
     const sous = [x.statut==="vous_attend"?`<span style="color:var(--gold)">vous attend${x.echeance?" · "+esc(echeance(x.echeance)):""}</span>`:x.echeance?`<span>${esc(echeance(x.echeance))}</span>`:"", qui].filter(Boolean).join("");
     if (prop) return `<li class="propose" style="align-items:center"><span class="num">${n}</span><div class="t"><b style="font-weight:500">${esc(x.titre)}</b>${sous?`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sous}</span>`:""}</div><button class="mini" style="height:34px" data-garder="${esc(x.id)}">Garder</button><button class="mini plus" style="height:34px" aria-label="Retirer : ${esc(x.titre)}" data-retirer="${esc(x.id)}">✕</button></li>`;
-    return `<li style="align-items:center"><button class="act" style="background:${fait?"var(--green)":"transparent"};color:${fait?"#0B0E14":"var(--txt)"}" data-etape="${esc(x.id)}" data-fait="${fait?1:0}" aria-label="${fait?"Rouvrir":"Marquer fait"} : ${esc(x.titre)}">${fait?"✓":n}</button><div class="t"><b style="font-weight:500;${fait?"text-decoration:line-through;color:var(--mut)":""}">${esc(x.titre)}</b>${sous?`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sous}</span>`:""}</div>${fait?"":`<button class="mini" style="height:34px" data-etape-ia="${esc(x.titre)}" title="Confier cette étape à votre IA">IA</button>`}</li>`; }).join("")
+    return `<li style="align-items:center"><button class="act" style="background:${fait?"var(--green)":"transparent"};color:${fait?"#0B0E14":"var(--txt)"}" data-etape="${esc(x.id)}" data-fait="${fait?1:0}" aria-label="${fait?"Rouvrir":"Marquer fait"} : ${esc(x.titre)}">${fait?"✓":n}</button><div class="t"><b style="font-weight:500;${fait?"text-decoration:line-through;color:var(--mut)":""}">${esc(x.titre)}</b>${sous?`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sous}</span>`:""}</div>${fait?"":projetOuvert.conversation?`<button class="mini" style="height:34px;border-color:var(--gold);color:var(--gold)" data-etape-conv="${esc(x.id)}" title="Continuer cette étape dans la discussion Claude du projet">Claude</button>`:`<button class="mini" style="height:34px" data-etape-ia="${esc(x.titre)}" title="Confier cette étape à votre IA">IA</button>`}</li>`; }).join("")
     : `<div class="empty" style="margin:0">Pas encore d'étapes. Touchez « Proposer les étapes » : votre IA propose une suite logique, vous gardez ce qui vous convient.</div>`; }
 let etapesOuvertes = [];
 function lienPropositions(demId){ const p = projetOuvert;
