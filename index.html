@@ -361,8 +361,12 @@ li.ouvrable{cursor:pointer}li.ouvrable .chev{color:var(--mut);font-size:22px;lin
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "35";
-fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
+const VERSION = "36";
+// Nouvelle version : rechargement automatique (jamais pendant qu'une fiche est ouverte).
+function verifierVersion(){ fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => {
+  if (v.version === VERSION) return; const ouverte = [...document.querySelectorAll(".sheet-bg")].some(x => !x.hidden);
+  if (!ouverte) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {}); }
+verifierVersion();
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
 const cleP = t => (t||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/’/g,"'").toLowerCase().split(/\s+/).filter(Boolean).join(" ");
@@ -884,8 +888,21 @@ async function demarrer(){
   document.getElementById("connexion").hidden = !!session;
   document.getElementById("app").hidden = !session;
   document.querySelector("form.dict").style.visibility = session ? "visible" : "hidden";
-  if (session && !timer){ charger(); timer = setInterval(charger, 20000); }
+  if (session && !timer){ charger(); timer = setInterval(charger, 20000); ecouterEnDirect(); }
 }
+// Mises à jour en direct : dès qu'une IA (ou un autre appareil) change un projet, une étape, une demande ou un passage.
+let direct = null, attenteDirect = null;
+function ecouterEnDirect(){ if (direct || !sb.channel) return;
+  const relancer = () => { clearTimeout(attenteDirect); attenteDirect = setTimeout(() => { charger();
+    if (projetOuvert && !document.getElementById("sheet-pr").hidden) chargerEtapes(); }, 600); };
+  direct = sb.channel("olv-direct");
+  for (const t of ["projets","taches","demandes","passages","commentaires"]) direct.on("postgres_changes", { event:"*", schema:"public", table:t }, relancer);
+  direct.subscribe(); }
+// Retour dans l'application (iPhone, autre onglet) : on rafraîchit tout de suite.
+let dernierRetour = 0;
+function auRetour(){ if (document.visibilityState !== "visible" || !timer) return; const n = Date.now(); if (n - dernierRetour < 2000) return; dernierRetour = n;
+  charger(); verifierVersion(); if (projetOuvert && !document.getElementById("sheet-pr").hidden) chargerEtapes(); }
+document.addEventListener("visibilitychange", auRetour); window.addEventListener("pageshow", auRetour); window.addEventListener("focus", auRetour);
 document.getElementById("login").addEventListener("submit", async e => { e.preventDefault();
   const m = document.getElementById("login-msg"); m.textContent = "Envoi…";
   const { error } = await sb.auth.signInWithOtp({ email: document.getElementById("mail").value.trim(), options:{ emailRedirectTo: location.href.split("#")[0] } });
