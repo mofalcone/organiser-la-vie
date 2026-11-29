@@ -62,6 +62,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 @keyframes pulse-m{0%{box-shadow:0 0 0 0 rgba(227,107,107,.6)}100%{box-shadow:0 0 0 14px rgba(227,107,107,0)}}
 @media (prefers-reduced-motion:reduce){.micro.ecoute{animation:none}}
 .ouvrir{cursor:pointer;text-decoration:underline;text-decoration-color:#3A4254;text-underline-offset:3px}.ouvrir:hover{color:var(--gold)}
+.act{width:36px;height:36px;border-radius:10px;border:1px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;color:var(--txt);text-decoration:none;font-size:15px;flex:none}.act:hover{border-color:var(--gold)}
 .claude{height:48px;border-radius:14px;border:none;background:#D97757;color:#fff;font-weight:650;padding:0 16px}
 /* Système solaire */
 .sys-wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;align-items:center}
@@ -163,6 +164,14 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <div class="sheet-bg" id="sheet-pr" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pr-t">
   <h3 id="pr-t"></h3><div class="sub" id="pr-etat" style="margin:0;font-size:14px"></div>
   <div id="pr-conv"></div>
+  <div><div class="sub" style="margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between"><span>Équipe du projet</span><a href="#" id="eq-ajout" style="color:var(--gold)">+ Ajouter une personne</a></div>
+    <ul id="eq-l" style="margin:0"></ul>
+    <div id="eq-form" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <div class="row"><input id="eq-nom" list="eq-connus" maxlength="80" placeholder="Nom et prénom"><input id="eq-role" maxlength="60" placeholder="Rôle (ex. architecte)"></div>
+      <div class="row"><input id="eq-mail" type="email" maxlength="120" placeholder="Mail (facultatif)"><input id="eq-tel" type="tel" maxlength="30" placeholder="Téléphone (facultatif)"></div>
+      <datalist id="eq-connus"></datalist>
+      <div class="row"><span class="sub" style="margin:0;font-size:12px;flex:1">Jamais de patient ici : l'équipe sert aux projets, pas au suivi médical.</span><button class="mini" id="eq-ok" style="height:44px">Ajouter</button></div>
+    </div></div>
   <div class="row"><button class="mini" id="pr-ia" style="height:44px">Faire avancer par mon IA</button><button class="mini" id="pr-nouv" style="height:44px">Nouvelle conversation</button></div>
   <div class="row"><button class="mini" id="pr-reclasser" style="height:44px">Reclasser…</button><button class="mini" id="pr-fermer" style="height:44px;margin-left:auto">Fermer</button></div>
 </div></div>
@@ -177,7 +186,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "17";
+const VERSION = "18";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -354,6 +363,9 @@ document.addEventListener("click", async e => {
   if (e.target.id==="pr-lien-ok"){ await enregistrerConversation(); return; }
   if (e.target.id==="pr-lien-changer"){ projetOuvert.conversation = null; dessinerConversation(); return; }
   if (e.target.id==="pr-ia"){ await faireAvancer(); return; }
+  if (e.target.id==="eq-ajout"){ e.preventDefault(); const f = document.getElementById("eq-form"); f.hidden = !f.hidden; if (!f.hidden) document.getElementById("eq-nom").focus(); return; }
+  if (e.target.id==="eq-ok"){ await ajouterPersonne(); return; }
+  const rt = e.target.closest("[data-retirer-pers]"); if (rt){ await sb.from("projet_personnes").delete().eq("projet_id", projetOuvert.id).eq("personne_id", rt.dataset.retirerPers); chargerEquipe(); return; }
   if (e.target.id==="pr-reclasser"){ document.getElementById("sheet-pr").hidden = true; const b = document.createElement("button"); b.dataset.reclasser = projetOuvert.id; document.body.appendChild(b); b.click(); b.remove(); return; }
   if (e.target.id==="copier-consigne"){ e.preventDefault();
     try { await navigator.clipboard.writeText(CONSIGNE_LIENS); toast("Consigne copiée : collez-la dans une nouvelle conversation de chaque projet Claude."); }
@@ -450,7 +462,7 @@ function ouvrirProjet(id){ const p = [...data.chantiers, ...data.automatisations
   document.getElementById("pr-t").textContent = p.titre;
   const der = p.dernier_passage ? (() => { const [qd,res,...det] = p.dernier_passage.split(" · "); return `Dernier passage : ${res==="echec"?"échec":res==="reussi"?"réussi":"rien à faire"} le ${quand(qd)}${det.length?" ("+det.join(" · ")+")":""}`; })() : "";
   document.getElementById("pr-etat").textContent = [p.planete, der, p.prochaine_etape ? "Prochaine étape : " + p.prochaine_etape : ""].filter(Boolean).join(" · ");
-  dessinerConversation(); document.getElementById("sheet-pr").hidden = false; }
+  dessinerConversation(); document.getElementById("eq-form").hidden = true; chargerEquipe(); document.getElementById("sheet-pr").hidden = false; }
 function dessinerConversation(){ const p = projetOuvert, z = document.getElementById("pr-conv");
   z.innerHTML = p.conversation
     ? `<button class="claude" id="pr-reprendre" style="width:100%">Reprendre dans la discussion Claude</button><div class="sub" style="margin:6px 0 0;font-size:12.5px">La demande est copiée : collez-la dans la discussion qui s'ouvre. <a href="#" id="pr-lien-changer" style="color:var(--mut2)">Changer de discussion</a></div>`
@@ -492,6 +504,35 @@ function dessinerAccompli(f){
   z.innerHTML = `<h2 style="color:var(--gold)">Accompli <small>${ceMois ? `${ceMois} ce mois-ci · ` : ""}${l.length} en tout</small></h2>${corps}`
     + (l.length > 6 ? `<button class="mini" id="acc-plus" style="margin-top:14px">${accompliOuvert ? "Réduire" : `Tout voir (${l.length})`}</button>` : ""); }
 document.addEventListener("click", e => { if (e.target.id === "acc-plus") { accompliOuvert = !accompliOuvert; dessinerAccompli(x => !filtre || (x.planete||"").toLowerCase() === filtre); } });
+// Équipe d'un projet : liens directs mail, SMS, WhatsApp, appel, FaceTime.
+let connus = [];
+const chiffres = t => (t||"").replace(/[^\d+]/g, "");
+const wa = t => { let d = chiffres(t).replace(/^\+/, ""); if (/^0\d{9}$/.test(d)) d = "33" + d.slice(1); return d; };
+async function chargerEquipe(){ const id = projetOuvert.id;
+  const [eq, pc] = await Promise.all([sb.from("projet_personnes").select("role,personne:personnes(id,nom,email,telephone)").eq("projet_id", id), sb.from("personnes").select("id,nom,email,telephone").order("nom")]);
+  if (projetOuvert?.id !== id) return; connus = pc.data || [];
+  document.getElementById("eq-connus").innerHTML = connus.map(x => `<option value="${esc(x.nom)}"></option>`).join("");
+  const l = (eq.data || []).filter(x => x.personne);
+  document.getElementById("eq-l").innerHTML = l.length ? l.map(({ role, personne:x }) => { const t = x.telephone, m = x.email; const a = [];
+      if (m) a.push(`<a class="act" href="mailto:${esc(m)}" title="Mail" aria-label="Écrire un mail à ${esc(x.nom)}">✉︎</a>`);
+      if (t) a.push(`<a class="act" href="sms:${esc(chiffres(t))}" title="SMS ou iMessage" aria-label="SMS à ${esc(x.nom)}">💬</a>`,
+                    `<a class="act" href="https://wa.me/${esc(wa(t))}" target="_blank" rel="noopener" title="WhatsApp" aria-label="WhatsApp à ${esc(x.nom)}">W</a>`,
+                    `<a class="act" href="tel:${esc(chiffres(t))}" title="Appeler" aria-label="Appeler ${esc(x.nom)}">✆</a>`);
+      if (t || m) a.push(`<a class="act" href="facetime:${esc(t ? chiffres(t) : m)}" title="FaceTime" aria-label="FaceTime avec ${esc(x.nom)}">▶︎</a>`);
+      return `<li style="flex-wrap:wrap"><div class="t"><b>${esc(x.nom)}</b><span>${esc(role || "")}</span></div><span style="display:flex;gap:6px;flex-wrap:wrap">${a.join("")}<button class="act" style="background:transparent" data-retirer-pers="${esc(x.id)}" title="Retirer du projet" aria-label="Retirer ${esc(x.nom)} du projet">✕</button></span></li>`; }).join("")
+    : `<div class="empty" style="margin:0">Personne pour l'instant.</div>`; }
+async function ajouterPersonne(){ const nom = document.getElementById("eq-nom").value.trim(); if (!nom) return;
+  const role = document.getElementById("eq-role").value.trim() || null, email = document.getElementById("eq-mail").value.trim() || null, telephone = document.getElementById("eq-tel").value.trim() || null;
+  try { let p = connus.find(x => cleP(x.nom) === cleP(nom));
+    if (!p) { const r = await sb.from("personnes").insert({ nom, email, telephone }).select("id").single(); if (r.error) throw r.error; p = { id:r.data.id }; }
+    else if ((email && !p.email) || (telephone && !p.telephone)) await sb.from("personnes").update({ email: p.email || email, telephone: p.telephone || telephone }).eq("id", p.id);
+    const r2 = await sb.from("projet_personnes").upsert({ projet_id: projetOuvert.id, personne_id: p.id, role }); if (r2.error) throw r2.error;
+    for (const k of ["eq-nom","eq-role","eq-mail","eq-tel"]) document.getElementById(k).value = "";
+    document.getElementById("eq-form").hidden = true; toast(nom + " rejoint le projet."); chargerEquipe();
+  } catch { toast("Impossible pour l'instant."); } }
+// Préremplir mail et téléphone quand on choisit une personne connue.
+document.getElementById("eq-nom").addEventListener("change", e => { const p = connus.find(x => cleP(x.nom) === cleP(e.target.value)); if (!p) return;
+  if (p.email) document.getElementById("eq-mail").value = p.email; if (p.telephone) document.getElementById("eq-tel").value = p.telephone; });
 let timer = null;
 async function demarrer(){
   const { data:{ session } } = await sb.auth.getSession();
