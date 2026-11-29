@@ -222,6 +222,20 @@ li.ouvrable{cursor:pointer}li.ouvrable .chev{color:var(--mut);font-size:22px;lin
 .fil-etape{margin:-4px 0 8px 36px;padding:10px 12px;border-left:2px solid var(--line2);display:flex;flex-direction:column;gap:8px}
 .note{font-size:13px;color:var(--mut2);line-height:1.4}.note b{color:var(--txt);font-weight:600}.note div{color:var(--txt);margin-top:2px;white-space:pre-line}
 #fil-projet{display:flex;flex-direction:column;gap:8px}
+.depuis{border:1px solid rgba(116,224,180,.35);background:rgba(116,224,180,.06)}
+.depuis h2{display:flex;justify-content:space-between;align-items:center}
+.maint li{align-items:center}.maint .num-m{width:28px;height:28px;border-radius:50%;background:var(--gold);color:#1A1405;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:14px}
+.maint .pourquoi{color:var(--gold)!important;font-size:12.5px}
+.pied-m{margin-top:12px;display:flex;flex-direction:column;gap:8px;font-size:13.5px;color:var(--mut2)}
+.pied-m .ligne{display:flex;gap:10px;align-items:center}
+.h2s{list-style:none;cursor:pointer;font-family:var(--titre);font-size:20px;font-weight:600;color:var(--txt)}.h2s::-webkit-details-marker{display:none}
+.h2s::after{content:" ›";color:var(--mut)}details[open]>.h2s::after{content:" ⌄"}
+.reg-be{display:flex;flex-direction:column;gap:8px;padding:14px 0;border-bottom:1px solid var(--line)}.reg-be span{color:var(--mut2);font-size:13.5px}
+details.repli>summary{cursor:pointer;color:var(--mut2);font-size:14px;padding:8px 0;list-style:none}details.repli>summary::-webkit-details-marker{display:none}
+details.repli>summary::after{content:" ›"}details.repli[open]>summary::after{content:" ⌄"}
+.lien-file{color:var(--mut2);font-size:12.5px}
+.col-droite{display:flex;flex-direction:column;gap:16px;min-width:0}
+@media (max-width:959px){.sys-wrap{display:flex!important;flex-direction:column}.sys-wrap>.col-droite{order:-1}}
 </style>
 </head>
 <body>
@@ -258,9 +272,12 @@ li.ouvrable{cursor:pointer}li.ouvrable .chev{color:var(--mut);font-size:22px;lin
       </div>
       <p class="aide">Touchez une planète pour ne voir qu'elle.</p>
     </div>
-    <section class="bloc essentiel" id="brief" aria-label="L'essentiel"><h2>L'essentiel <small id="n-brief"></small></h2><ul id="brief-l"></ul></section>
+    <div class="col-droite">
+      <section class="bloc essentiel" id="brief" aria-label="Maintenant"><h2>Maintenant <small id="n-brief"></small></h2><ul id="brief-l"></ul><div id="brief-pied"></div></section>
+      <section class="bloc depuis" id="depuis" hidden aria-label="Depuis votre dernière visite"></section>
+    </div>
   </div>
-  <section class="bloc" aria-label="Vous attend"><h2>À vous de jouer <small id="n-attend"></small></h2><ul id="attend"></ul></section>
+  <section class="bloc" aria-label="Vous attend"><details id="attend-d"><summary class="h2s">Tout ce qui vous attend <small id="n-attend"></small></summary><ul id="attend"></ul></details></section>
 </section>
 
 <section class="vue" data-vue="projets" aria-label="Projets" hidden>
@@ -282,6 +299,9 @@ li.ouvrable{cursor:pointer}li.ouvrable .chev{color:var(--mut);font-size:22px;lin
 <section class="vue" data-vue="reglages" aria-label="Réglages" hidden>
   <header class="tete"><h1>Réglages</h1></header>
   <section class="bloc reglages">
+    <div class="reg-be"><b>Votre temps pour vous</b><span>Un moment protégé chaque semaine, rappelé dans « Maintenant ».</span>
+      <div class="row"><input id="be-quoi" maxlength="80" placeholder="Ex. Footing, cinéma avec Flore"><input id="be-quand" maxlength="60" placeholder="Ex. dimanche matin"></div>
+      <button class="mini" id="be-ok" style="height:40px;align-self:flex-start">Enregistrer</button></div>
     <a href="#" id="gerer-pl"><b>Vos planètes</b><span>Ajouter ou retirer une planète</span></a>
     <a href="#" id="copier-consigne"><b>Relier mes discussions Claude</b><span>Copie la consigne à coller dans chaque projet Claude</span></a>
     <a href="#" id="appairer"><b>Connecter un autre appareil</b><span>Un code à 8 chiffres et lettres, valable 10 minutes</span></a>
@@ -368,7 +388,7 @@ li.ouvrable{cursor:pointer}li.ouvrable .chev{color:var(--mut);font-size:22px;lin
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "38";
+const VERSION = "39";
 // Nouvelle version : rechargement automatique (jamais pendant qu'une fiche est ouverte).
 function verifierVersion(){ fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => {
   if (v.version === VERSION) return; const ouverte = [...document.querySelectorAll(".sheet-bg")].some(x => !x.hidden);
@@ -428,7 +448,7 @@ async function tour(){
 }
 // Affiche les horodatages en heure de Paris.
 function parisIso(ts){ const d=new Date(ts); const p=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).format(d); return p.replace(" ","T"); }
-async function charger(){ try { data = await tour(); document.getElementById("erreur").hidden = true; rendre(); }
+async function charger(){ try { data = await tour(); document.getElementById("erreur").hidden = true; await chargerReglages().catch(()=>{}); rendre(); dessinerDepuis().catch(()=>{}); }
   catch(e){ document.getElementById("erreur").hidden = false; } }
 function rendre(){
   const d = new Date(); document.getElementById("date").textContent = d.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
@@ -456,10 +476,13 @@ function rendre(){
   // Circuits (exécutions datées) puis services qui fonctionnent en continu (standard externalisé, serveurs…).
   const circ = aut.filter(a => a.nature !== "service"), serv = aut.filter(a => a.nature === "service");
   const ligneA = (a, txt, c) => `<li><span class="dot" style="background:${c};margin-top:6px"></span><div class="t"><b class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(a.id)}">${esc(a.titre)}</b><span>${esc(txt)}</span></div>${pill(a.planete)}<button class="mini plus" aria-label="Reclasser" data-reclasser="${esc(a.id)}">⋯</button></li>`;
-  document.getElementById("auto").innerHTML = aut.length ? circ.map(a => { const dp = a.dernier_passage||""; const [qd,res] = dp.split(" · ");
+  const ligneC = a => { const dp = a.dernier_passage||""; const [qd,res] = dp.split(" · ");
       const c = res==="echec" ? "var(--red)" : dp ? "var(--green)" : "#6B7385";
-      return ligneA(a, dp ? `${res==="echec"?"En échec":res==="reussi"?"OK":"OK · rien à faire"} · ${quand(qd)}` : "Dernier passage inconnu", c); }).join("")
-    + (serv.length ? `<li style="margin-top:6px"><div class="t"><span style="font-size:14px;font-weight:600;color:var(--mut2)">Toujours allumés</span></div></li>` + serv.map(a => ligneA(a, "En service", "var(--green)")).join("") : "")
+      return ligneA(a, dp ? `${res==="echec"?"En échec":res==="reussi"?"OK":"OK · rien à faire"} · ${quand(qd)}` : "Dernier passage inconnu", c); };
+  const enEchec = circ.filter(a => /· echec/.test(a.dernier_passage||"")), okC = circ.filter(a => !/· echec/.test(a.dernier_passage||""));
+  document.getElementById("auto").innerHTML = aut.length ? (enEchec.length ? enEchec.map(ligneC).join("") : `<div class="empty" style="margin:0 0 6px">Tout fonctionne.</div>`)
+    + `<details class="repli"><summary>${okC.length + serv.length} circuit${okC.length + serv.length > 1 ? "s" : ""} qui fonctionne${okC.length + serv.length > 1 ? "nt" : ""}</summary><ul>${okC.map(ligneC).join("")}`
+    + (serv.length ? `<li style="margin-top:6px"><div class="t"><span style="font-size:14px;font-weight:600;color:var(--mut2)">Toujours allumés</span></div></li>` + serv.map(a => ligneA(a, "En service", "var(--green)")).join("") : "") + `</ul></details>`
     : `<div class="empty">Aucun circuit déclaré.</div>`;
   // chantiers
   document.getElementById("n-chant").textContent = cha.length || "";
@@ -523,24 +546,54 @@ document.getElementById("systeme").addEventListener("pointerleave", () => { surv
 function prochainPassage(){ const d = new Date(new Date().toLocaleString("en-US",{ timeZone:"Europe/Paris" })); let h = d.getHours(), m = d.getMinutes();
   if (m >= 13) h++; if (h < 8) h = 8; if (h > 22) return "Prochain passage demain à 8 h 13";
   return `Prochain passage à ${h} h 13`; }
+// « Maintenant » : 3 actions au plus, choisies pour vous ; le reste peut attendre.
+function candidatsMaintenant(){ const c = [];
+  for (const a of data.automatisations) if (/· echec/.test(a.dernier_passage||"")) c.push({ sc:100, t:a.titre, pq:"Circuit en échec : à vérifier", p:a.planete, ouvrir:a.id });
+  for (const m of data.motsNonLus || []) c.push({ sc:72, t:`Lire le mot de ${m.auteur}`, pq:m.projet?.titre || "", p:m.projet?.planete, ouvrir:m.projet_id });
+  for (const d of data.file_des_ia) if (d.statut === "a_valider") c.push({ sc:70, t:`Relire : ${d.texte.replace(/\s*\(projet_id [^)]*\)/,"").replace(/ : lire_projet.*$/,"")}`, pq:"Votre IA a terminé", p:d.planete, ouvrir:d.projet_id, valider:d.projet_id ? null : d.id });
+  const parEch = (x, base) => { const n = jours(x.echeance); return n < 0 ? base + 25 : n <= 1 ? base + 20 : n <= 3 ? base + 10 : n <= 7 ? base : base - 30; };
+  for (const t of data.vous_attend) c.push({ sc: t.echeance ? parEch(t, 60) : 35, t:t.titre, pq: t.echeance ? echeance(t.echeance) : (t.projet ? "Prochaine étape de « " + t.projet + " »" : "Vous attend"), p:t.planete, ouvrir:t.projet_id, tache:t.projet_id ? null : t.id });
+  for (const x of data.chantiers) if (x.echeance && x.prochaine_etape) c.push({ sc: parEch(x, 55), t:x.prochaine_etape, pq:`${x.titre} · ${echeance(x.echeance)}`, p:x.planete, ouvrir:x.id });
+  const vus = new Set(); return c.sort((a,b) => b.sc - a.sc).filter(x => { const k = cleP(x.t); if (vus.has(k)) return false; vus.add(k); return true; }); }
 function dessinerBrief(){
-  const items = [];
-  for (const a of data.automatisations) if (/· echec/.test(a.dernier_passage||"")) { const qd = (a.dernier_passage||"").split(" · ")[0];
-    items.push({ o:-100, c:"var(--red)", t:`${a.titre} : en échec`, s:`Dernier passage le ${quand(qd)}`, p:a.planete }); }
-  for (const x of [...data.vous_attend, ...data.chantiers]) if (x.echeance && jours(x.echeance) <= 7)
-    items.push({ o:jours(x.echeance), c:"var(--gold)", t:x.titre, s:[x.projet, echeance(x.echeance)].filter(Boolean).join(" · "), p:x.planete });
-  for (const m of data.motsNonLus || []) items.push({ o:-50, c:"var(--gold)", t:`Nouveau mot de ${m.auteur}`, s:m.projet?.titre || "", p:m.projet?.planete, ouvrir:m.projet_id });
-  for (const d of data.file_des_ia) if (d.statut === "a_valider") items.push({ o:50, c:"var(--green)", t:`À relire : ${d.texte}`, s:d.compte_rendu||"", p:d.planete, ouvrir:d.projet_id });
-  for (const d of data.file_des_ia) if ((d.statut === "en_attente" || d.statut === "en_cours") && !/^Proposer les étapes/.test(d.texte))
-    items.push({ o:-60, c:"var(--mut2)", t:`Votre IA s'en occupe : ${d.texte}`, s: d.statut === "en_cours" ? "En cours de traitement" : prochainPassage(), p:d.planete });
-  items.sort((a,b) => a.o - b.o);
-  const vus = new Set(), l = items.filter(x => !vus.has(x.t) && vus.add(x.t)).slice(0, 5);
-  document.getElementById("n-brief").textContent = l.length || "";
-  const tr = tempsRendu(null);
-  const ligneTemps = tr.min >= 5 ? `<li style="margin-top:4px"><span style="color:var(--green);flex:none">⏱</span><div class="t"><b>≈ ${duree(tr.min)} de temps rendu cette semaine</b><span>${tr.n} passage${tr.n>1?"s":""} de circuits${tr.dem ? ` · ${tr.dem} demande${tr.dem>1?"s":""} traitée${tr.dem>1?"s":""} par vos IA` : ""}${tr.estime ? " · temps estimés, ajustables dans chaque fiche" : ""}</span></div></li>` : "";
-  document.getElementById("brief-l").innerHTML = (l.length ? l.map(x => `<li><span class="dot" style="background:${x.c};margin-top:6px"></span><div class="t"><b ${x.ouvrir?`class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(x.ouvrir)}"`:""}>${esc(x.t)}</b><span>${esc(x.s)}</span></div>${pill(x.p)}</li>`).join("")
-    : `<div class="empty">Rien d'urgent cette semaine. Gardez ce temps pour vous.</div>`) + ligneTemps;
+  const tous = candidatsMaintenant(), l = tous.slice(0, 3), reste = tous.length - l.length;
+  document.getElementById("n-brief").textContent = "";
+  document.getElementById("brief-l").innerHTML = l.length ? `<div class="maint">${l.map((x,i) => `<li class="ouvrable" role="button" tabindex="0" ${x.tache?`data-tache="${esc(x.tache)}"`:x.ouvrir?`data-ouvrir="${esc(x.ouvrir)}"`:""}><span class="num-m">${i+1}</span><div class="t"><b>${esc(x.t)}</b><span class="pourquoi">${esc(x.pq)}</span></div>${pill(x.p)}<span class="chev" aria-hidden="true">›</span></li>`).join("")}</div>`
+    : `<div class="empty">Rien qui presse. Gardez ce temps pour vous.</div>`;
+  const ia = data.file_des_ia.filter(d => (d.statut === "en_attente" || d.statut === "en_cours") && !/^Proposer les étapes/.test(d.texte));
+  const tr = tempsRendu(null), be = window.__reglages || {};
+  const lignes = [];
+  if (reste > 0) lignes.push(`<div class="ligne"><span>☁︎</span><span>Le reste peut attendre : ${reste} autre${reste>1?"s":""} chose${reste>1?"s":""}, dans « Tout ce qui vous attend ».</span></div>`);
+  if (ia.length) lignes.push(`<div class="ligne"><span>✦</span><span>Votre IA s'occupe de ${ia.length === 1 ? "« " + esc(ia[0].texte.slice(0,60)) + (ia[0].texte.length>60?"…":"") + " »" : ia.length + " demandes"} · ${ia.some(d=>d.statut==="en_cours") ? "en cours" : prochainPassage().toLowerCase()}</span></div>`);
+  if (tr.min >= 5) lignes.push(`<div class="ligne"><span>⏱</span><span>≈ ${duree(tr.min)} de temps rendu cette semaine${tr.estime ? " (estimation)" : ""}</span></div>`);
+  const semaine = (() => { const d = new Date(); const lundi = new Date(d); lundi.setDate(d.getDate() - ((d.getDay()+6)%7)); return lundi.toISOString().slice(0,10); })();
+  if (be.bien_etre) { const fait = be.bien_etre_fait_le && be.bien_etre_fait_le >= semaine;
+    lignes.push(`<div class="ligne"><span>🌿</span><span style="flex:1">${fait ? `Fait cette semaine : ${esc(be.bien_etre)}. Bravo.${be.bien_etre_serie > 1 ? ` ${be.bien_etre_serie} semaines de suite.` : ""}` : `Votre temps cette semaine : ${esc(be.bien_etre)}${be.bien_etre_quand ? ", " + esc(be.bien_etre_quand) : ""}.`}</span>${fait ? "" : `<button class="mini" style="height:32px" id="be-fait">C'est fait</button>`}</div>`); }
+  else lignes.push(`<div class="ligne"><span>🌿</span><span style="flex:1">Réservez un moment pour vous cette semaine.</span><button class="mini" style="height:32px" id="be-choisir">Choisir</button></div>`);
+  document.getElementById("brief-pied").innerHTML = `<div class="pied-m">${lignes.join("")}</div>`;
 }
+// « Depuis votre dernière visite » : ce que les IA ont changé, chaque ligne annulable.
+async function chargerReglages(){ const { data:r } = await sb.from("reglages").select("*").maybeSingle(); window.__reglages = r || {};
+  if (!r) { const debut = new Date(Date.now() - 12*36e5).toISOString(); await sb.from("reglages").insert({ derniere_visite: debut }); window.__reglages = { derniere_visite: debut }; }
+  const q = document.getElementById("be-quoi"); if (q && !q.matches(":focus")) { q.value = window.__reglages.bien_etre || ""; document.getElementById("be-quand").value = window.__reglages.bien_etre_quand || ""; } }
+async function dessinerDepuis(){ const z = document.getElementById("depuis"), dv = window.__reglages?.derniere_visite; if (!dv) { z.hidden = true; return; }
+  const [j, pc, dm, pp] = await Promise.all([
+    sb.from("journal").select("id,projet_id,tache_id,auteur,texte,cree_le,tache:taches(id,titre,statut),projet:projets(titre)").neq("auteur","Vous").gt("cree_le", dv).order("cree_le",{ascending:false}).limit(20),
+    sb.from("projets").select("id,titre,planete,statut").gt("cree_le", dv).order("cree_le",{ascending:false}).limit(10),
+    sb.from("demandes").select("id,texte,statut,projet_id").in("statut",["a_valider"]).gt("maj_le", dv).limit(10),
+    sb.from("taches").select("projet_id",{count:"exact",head:true}).eq("statut","propose").gt("cree_le", dv)]);
+  const l = [];
+  for (const p of pc.data || []) l.push(`<li><span style="color:var(--green);flex:none">＋</span><div class="t"><b class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(p.id)}">Nouveau projet : ${esc(p.titre)}</b><span>${esc(p.planete||"")}</span></div>${p.statut !== "abandonne" ? `<button class="mini plus" style="height:32px" title="Retirer ce projet" aria-label="Retirer ${esc(p.titre)}" data-retirer-projet="${esc(p.id)}">✕</button>` : ""}</li>`);
+  for (const n of j.data || []) { const coche = n.tache && n.tache.statut === "fait";
+    l.push(`<li><span style="color:var(--green);flex:none">${coche ? "✓" : "✎"}</span><div class="t"><b class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(n.projet_id)}">${esc(n.tache?.titre || n.projet?.titre || "")}</b><span>${esc(n.auteur)} : ${esc(n.texte)}</span></div>${coche ? `<button class="mini plus" style="height:32px" title="Annuler : remettre cette étape en cours" aria-label="Remettre en cours" data-remettre="tache:${esc(n.tache.id)}">↺</button>` : ""}</li>`); }
+  for (const d of dm.data || []) l.push(`<li><span style="color:var(--green);flex:none">✦</span><div class="t"><b ${d.projet_id ? `class="ouvrir" role="button" tabindex="0" data-ouvrir="${esc(d.projet_id)}"` : ""}>Prêt à relire : ${esc(d.texte.slice(0,80))}</b><span>Dans Circuits</span></div></li>`);
+  if (pp.count) l.push(`<li><span style="color:var(--gold);flex:none">✦</span><div class="t"><b>${pp.count} étape${pp.count>1?"s":""} proposée${pp.count>1?"s":""}</b><span>À garder ou retirer dans les fiches des projets</span></div></li>`);
+  z.hidden = !l.length; if (l.length && !depuisVuA) depuisVuA = Date.now();
+  z.innerHTML = l.length ? `<h2>Depuis votre dernière visite <button class="mini" style="height:32px" id="depuis-vu">Vu ✓</button></h2><ul>${l.slice(0,12).join("")}</ul>` : ""; }
+let depuisVuA = 0;
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && depuisVuA && Date.now() - depuisVuA > 10000) { depuisVuA = 0; marquerVisite(); } });
+async function marquerVisite(){ const t = new Date().toISOString(); window.__reglages = { ...(window.__reglages||{}), derniere_visite: t };
+  await sb.from("reglages").update({ derniere_visite: t, maj_le: t }).eq("user_id", (await sb.auth.getUser()).data.user.id); }
 window.addEventListener("resize", () => { if (data) dessinerSysteme(); });
 // Planètes de l'utilisateur, plus celles qui portent encore des éléments sans être déclarées.
 function nomsPlanetes(){ const vus = new Set(), l = [];
@@ -588,6 +641,18 @@ document.addEventListener("click", async e => {
   const rp2 = e.target.closest("[data-repondre]"); if (rp2){ const id = rp2.dataset.repondre, i = document.getElementById("rep-" + id), v = i.value.trim(); if (!v) return;
     rp2.disabled = true; const r = await sb.from("journal").insert({ projet_id: projetOuvert.id, tache_id: id, auteur: "Vous", texte: v });
     if (r.error) { toast("Impossible pour l'instant."); rp2.disabled = false; return; } toast("Réponse ajoutée : votre IA en tiendra compte."); await chargerEtapes(); return; }
+  if (idc==="depuis-vu"){ document.getElementById("depuis").hidden = true; await marquerVisite(); return; }
+  const rpj = e.target.closest("[data-retirer-projet]"); if (rpj){ const id = rpj.dataset.retirerProjet; await sb.from("projets").update({ statut:"abandonne", maj_le:new Date().toISOString() }).eq("id", id);
+    toast("Projet retiré.", () => remettre("projet", id)); charger(); return; }
+  if (idc==="be-choisir"){ montrerVue("reglages"); setTimeout(() => document.getElementById("be-quoi").focus(), 80); return; }
+  if (idc==="be-ok"){ const quoi = document.getElementById("be-quoi").value.trim(), qd = document.getElementById("be-quand").value.trim();
+    const r = await sb.from("reglages").update({ bien_etre: quoi || null, bien_etre_quand: qd || null, maj_le:new Date().toISOString() }).eq("user_id", (await sb.auth.getUser()).data.user.id);
+    toast(r.error ? "Impossible pour l'instant." : quoi ? "C'est noté : ce moment est protégé." : "Retiré."); charger(); return; }
+  if (idc==="be-fait"){ const r0 = window.__reglages || {}, auj = new Date().toISOString().slice(0,10);
+    const sem = d => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x.toISOString().slice(0,10); };
+    const prec = r0.bien_etre_fait_le ? sem(r0.bien_etre_fait_le) : null, attendu = (() => { const x = new Date(sem(auj)); x.setDate(x.getDate()-7); return x.toISOString().slice(0,10); })();
+    const serie = prec === attendu ? (r0.bien_etre_serie || 0) + 1 : 1;
+    await sb.from("reglages").update({ bien_etre_fait_le: auj, bien_etre_serie: serie }).eq("user_id", (await sb.auth.getUser()).data.user.id); toast("Bravo. Ce temps-là compte aussi."); charger(); return; }
   if (idc==="et-proposer"){ e.preventDefault(); await demanderPropositions(); return; }
   const gd = e.target.closest("[data-garder]"); if (gd){ gd.disabled = true; await sb.from("taches").update({ statut:"a_faire", maj_le:new Date().toISOString() }).eq("id", gd.dataset.garder); await chargerEtapes(); await majProchaine(); return; }
   const rt2 = e.target.closest("[data-retirer]"); if (rt2){ rt2.disabled = true; await sb.from("taches").delete().eq("id", rt2.dataset.retirer).eq("statut","propose"); chargerEtapes(); return; }
@@ -601,7 +666,7 @@ document.addEventListener("click", async e => {
   const ce = e.target.closest("[data-etape]"); if (ce){ const fait = ce.dataset.fait === "1";
     const idE = ce.dataset.etape; await sb.from("taches").update({ statut: fait ? "a_faire" : "fait", maj_le:new Date().toISOString() }).eq("id", idE); chargerEtapes(); await majProchaine(); charger(); if (!fait) toast("Étape faite.", () => remettre("tache", idE)); return; }
   const ec = e.target.closest("[data-etape-conv]"); if (ec){ const et = etapesOuvertes.find(x => x.id === ec.dataset.etapeConv); if (et) await reprendre(false, et); return; }
-  const ia = e.target.closest("[data-etape-ia]"); if (ia){ const t = ia.dataset.etapeIa;
+  const ia = e.target.closest("[data-etape-ia]"); if (ia){ e.preventDefault(); const t = ia.dataset.etapeIa;
     const r = await sb.from("demandes").insert({ texte:`Faire avancer « ${projetOuvert.titre} » : ${t}${projetOuvert.conversation ? " (discussion d'origine : " + projetOuvert.conversation + ")" : ""}`.slice(0,500), planete:projetOuvert.planete, projet_id:projetOuvert.id });
     toast(r.error ? "Impossible pour l'instant." : "Étape confiée à votre IA."); if (!r.error) charger(); return; }
   if (idc==="pr-min-ok"){ const v = parseInt(document.getElementById("pr-min").value, 10);
@@ -810,9 +875,10 @@ async function chargerEtapes(){ const id = projetOuvert.id;
     const notes = filOuvert.filter(f => f.tache_id === x.id), der = notes[notes.length-1];
     const derLigne = der ? `<span class="der-note">↳ ${esc(der.auteur)} : ${esc(der.texte)}</span>` : "";
     const detail = etapeDepliee === x.id ? `<div class="fil-etape">${notes.map(f => `<div class="note"><b>${esc(f.auteur)}</b> · ${esc(quand(parisIso(f.cree_le)))}<div>${esc(f.texte)}</div></div>`).join("") || `<div class="sub" style="margin:0;font-size:12.5px">Pas encore de réponse sur cette étape.</div>`}
-      <div class="row"><input id="rep-${esc(x.id)}" maxlength="1000" placeholder="Une réponse, une info (ex. date, prix, contact)"><button class="mini" style="height:40px" data-repondre="${esc(x.id)}">Ajouter</button></div></div>` : "";
+      <div class="row"><input id="rep-${esc(x.id)}" maxlength="1000" placeholder="Une réponse, une info (ex. date, prix, contact)"><button class="mini" style="height:40px" data-repondre="${esc(x.id)}">Ajouter</button></div>
+      ${x.statut !== "fait" && x.statut !== "propose" ? `<a href="#" class="lien-file" data-etape-ia="${esc(x.titre)}">Ou confier cette étape à la file des IA, sans ouvrir Claude</a>` : ""}</div>` : "";
     if (prop) return `<li class="propose" style="align-items:center"><span class="num">${n}</span><div class="t"><b style="font-weight:500">${esc(x.titre)}</b>${sous?`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sous}</span>`:""}</div><button class="mini" style="height:34px" data-garder="${esc(x.id)}">Garder</button><button class="mini plus" style="height:34px" aria-label="Retirer : ${esc(x.titre)}" data-retirer="${esc(x.id)}">✕</button></li>`;
-    return `<li style="align-items:center"><button class="act" style="background:${fait?"var(--green)":"transparent"};color:${fait?"#0B0E14":"var(--txt)"}" data-etape="${esc(x.id)}" data-fait="${fait?1:0}" aria-label="${fait?"Rouvrir":"Marquer fait"} : ${esc(x.titre)}">${fait?"✓":n}</button><div class="t"><b class="ouvrir-etape" role="button" tabindex="0" data-deplier="${esc(x.id)}" style="font-weight:500;${fait?"text-decoration:line-through;color:var(--mut)":""}">${esc(x.titre)}${notes.length?` <span class="nb-notes">💬 ${notes.length}</span>`:""}</b>${sous?`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sous}</span>`:""}${derLigne}</div>${fait?"":`<button class="mini" style="height:34px;border-color:var(--gold);color:var(--gold)" data-etape-conv="${esc(x.id)}" title="Continuer cette étape dans Claude, dans la discussion du projet">Claude</button><button class="mini plus" style="height:34px" data-etape-ia="${esc(x.titre)}" aria-label="Confier à la file des IA : ${esc(x.titre)}" title="Confier à la file des IA (sans ouvrir Claude)">⏱</button>`}</li>${detail}`; }).join("")
+    return `<li style="align-items:center"><button class="act" style="background:${fait?"var(--green)":"transparent"};color:${fait?"#0B0E14":"var(--txt)"}" data-etape="${esc(x.id)}" data-fait="${fait?1:0}" aria-label="${fait?"Rouvrir":"Marquer fait"} : ${esc(x.titre)}">${fait?"✓":n}</button><div class="t"><b class="ouvrir-etape" role="button" tabindex="0" data-deplier="${esc(x.id)}" style="font-weight:500;${fait?"text-decoration:line-through;color:var(--mut)":""}">${esc(x.titre)}${notes.length?` <span class="nb-notes">💬 ${notes.length}</span>`:""}</b>${sous?`<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${sous}</span>`:""}${derLigne}</div>${fait?"":`<button class="mini" style="height:34px;border-color:var(--gold);color:var(--gold)" data-etape-conv="${esc(x.id)}" title="Continuer cette étape dans Claude, dans la discussion du projet">Claude</button>`}</li>${detail}`; }).join("")
     : `<div class="empty" style="margin:0">Pas encore d'étapes. Touchez « Proposer les étapes » : votre IA propose une suite logique, vous gardez ce qui vous convient.</div>`;
   const recents = filOuvert.slice(-6).reverse(), nomE = id => (t.find(x => x.id === id) || {}).titre;
   document.getElementById("fil-projet").innerHTML = recents.length ? `<div class="sub" style="margin:0 0 6px;font-size:13px">Fil du projet</div>${recents.map(f => `<div class="note"><b>${esc(f.auteur)}</b> · ${esc(quand(parisIso(f.cree_le)))}${f.tache_id && nomE(f.tache_id) ? ` · <i>${esc(nomE(f.tache_id))}</i>` : ""}<div>${esc(f.texte)}</div></div>`).join("")}` : ""; }
