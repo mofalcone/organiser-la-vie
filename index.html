@@ -57,6 +57,10 @@ footer{color:var(--mut);font-size:12px;display:flex;justify-content:space-betwee
 .sheet h3{margin:0;font-size:17px}.sheet .row{display:flex;flex-wrap:wrap;gap:8px}
 .sheet input{height:44px;border-radius:12px;border:1px solid var(--line2);background:#0F131C;color:var(--txt);padding:0 12px;font:inherit;font-size:15px;flex:1}
 details summary{cursor:pointer;color:var(--mut2);font-size:14px}
+.micro{width:46px;height:46px;flex:none;border-radius:14px;border:1px solid #3A2F18;background:#1A1710;color:var(--gold);display:flex;align-items:center;justify-content:center;padding:0}
+.micro.ecoute{background:var(--red);border-color:var(--red);color:#fff;animation:pulse-m 1.2s ease-out infinite}
+@keyframes pulse-m{0%{box-shadow:0 0 0 0 rgba(227,107,107,.6)}100%{box-shadow:0 0 0 14px rgba(227,107,107,0)}}
+@media (prefers-reduced-motion:reduce){.micro.ecoute{animation:none}}
 .ouvrir{cursor:pointer;text-decoration:underline;text-decoration-color:#3A4254;text-underline-offset:3px}.ouvrir:hover{color:var(--gold)}
 .claude{height:48px;border-radius:14px;border:none;background:#D97757;color:#fff;font-weight:650;padding:0 16px}
 /* Système solaire */
@@ -79,7 +83,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 .nb{position:absolute;top:-5px;right:-7px;min-width:23px;height:23px;padding:0 6px;border-radius:12px;background:var(--gold);color:#1A1408;font-size:12px;font-weight:750;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--bg)}
 .nom{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);font-size:12px;color:var(--mut2);white-space:nowrap;text-align:center;line-height:1.25;pointer-events:none}
 .compact .nom{font-size:10.5px}.compact .nom small{display:none}
-@media (max-width:600px){li{flex-wrap:wrap}li .t{flex:1 1 calc(100% - 24px)}li .pl{margin-left:21px}form.dict{flex-basis:100%;max-width:none}form.dict{min-width:0}form.dict input{min-width:0;width:0}form.dict .gold{padding:0 14px;white-space:nowrap}}
+@media (max-width:600px){li{flex-wrap:wrap}li .t{flex:1 1 calc(100% - 24px)}li .pl{margin-left:21px}form.dict{flex-basis:100%;max-width:none}form.dict{min-width:0}form.dict input{min-width:0;width:0}form.dict .gold{padding:0 14px;white-space:nowrap}form.dict{flex-wrap:wrap}form.dict input{flex:1 1 calc(100% - 54px)}form.dict .gold{flex:1 1 100%}}
 .nom small{display:block;color:var(--mut);font-size:11px}
 .lunes{position:absolute;left:50%;top:50%;width:calc(var(--s) + 26px);height:calc(var(--s) + 26px);margin:calc((var(--s) + 26px) / -2) 0 0 calc((var(--s) + 26px) / -2);animation:spin 50s linear infinite;pointer-events:none}
 .lune{position:absolute;left:50%;top:0;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#C9D1DE;transform-origin:3px calc(var(--s) / 2 + 13px)}
@@ -96,10 +100,12 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
   <div class="brand"><div class="sun" aria-hidden="true"></div><b>Organiser la vie</b><span id="date"></span></div>
   <form class="dict" id="dict">
     <label for="envie" style="position:absolute;left:-9999px">Dicter une envie</label>
-    <input id="envie" autocomplete="off" placeholder="Dictez une envie : « comparer trois SUV en LLD »">
+    <button class="micro" type="button" id="micro" aria-label="Dicter à la voix" title="Dicter à la voix"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.91V20H8.5a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2H13v-2.59A6 6 0 0 0 18 11.5Z"/></svg></button>
+    <input id="envie" autocomplete="off" placeholder="Dictez une envie : « faire une vidéo du dernier safari »">
     <button class="gold" type="submit">Confier à mes IA</button>
   </form>
 </header>
+<div id="classement" hidden style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:-12px"><span class="sub" style="margin:0;font-size:13px">Planète :</span><span id="cl-chips" class="row" style="display:contents"></span></div>
 
 <div id="erreur" class="err" hidden>La tour de contrôle ne répond pas pour l'instant.</div>
 <section id="connexion" hidden style="max-width:460px;margin:40px auto;text-align:center;display:flex;flex-direction:column;gap:14px">
@@ -170,7 +176,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "15";
+const VERSION = "16";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -358,8 +364,42 @@ document.addEventListener("click", async e => {
   const c = e.target.closest(".chip"); if(c){ filtre = c.dataset.p || null; rendre(); return; }
   const b = e.target.closest("[data-fait]"); if(b){ b.disabled = true; try { const r = await sb.from("taches").update({statut:"fait", maj_le:new Date().toISOString()}).eq("id",b.dataset.fait); if(r.error) throw r.error; toast("Bien noté, c'est fait."); charger(); } catch { toast("Impossible pour l'instant."); b.disabled = false; } }
 });
+// Dictée : micro (reconnaissance vocale du navigateur), classement proposé dans une planète, puis envoi à la file des IA.
+const MOTS = { "pro clinique":["patient","bloc","clinique","opér","consult","secrétari","doctolib","filemaker","programme opératoire","courrier","ordonnance","anesthés","chirurg","cabinet","interne"],
+  "pro entrepreneur":["site","réseau","instagram","linkedin","facebook","youtube","post","vidéo","seo","article","application","start-up","startup","marque","congrès","publication"],
+  "famille & maison":["enfant","famille","vacances","voyage","safari","maison","noël","anniversaire","école","week-end","ski","cadeau","appartement","travaux"],
+  "patrimoine & admin":["impôt","fiscal","comptab","banque","voiture","assurance","contrat","facture","placement","patrimoine","notaire","crédit","prévoyance","retraite","bourse"],
+  "infrastructure":["mac","iphone","serveur","sauvegarde","ssd","ordinateur","imprimante","wifi","logiciel","mot de passe","claris","cloud"] };
+let planeteChoisie = null;
+function deviner(t){ const x = cleP(t); let best = null, n = 0;
+  for (const p of data?.planetes || []) { if (x.includes(p.cle)) return p.nom;
+    const m = (MOTS[p.cle] || []).filter(w => x.includes(cleP(w))).length; if (m > n) { n = m; best = p.nom; } }
+  return best; }
+function proposerPlanete(){ const v = document.getElementById("envie").value.trim(), z = document.getElementById("classement");
+  if (!v || !data) { z.hidden = true; return; }
+  if (!planeteChoisie || planeteChoisie.auto) { const g = deviner(v); planeteChoisie = g ? { nom:g, auto:true } : null; }
+  document.getElementById("cl-chips").innerHTML = data.planetes.map(p => `<button type="button" class="chip" aria-pressed="${planeteChoisie?.nom===p.nom}" data-cl="${esc(p.nom)}"><span class="dot" style="background:${p.couleur}"></span>${esc(p.nom)}</button>`).join("");
+  z.hidden = false; }
+document.getElementById("envie").addEventListener("input", proposerPlanete);
+document.getElementById("classement").addEventListener("click", e => { const b = e.target.closest("[data-cl]"); if (!b) return; e.stopPropagation();
+  planeteChoisie = planeteChoisie?.nom === b.dataset.cl ? null : { nom:b.dataset.cl, auto:false }; if (!planeteChoisie) planeteChoisie = { nom:null, auto:false }; proposerPlanete(); });
+const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
+let reco = null;
+document.getElementById("micro").addEventListener("click", () => {
+  const i = document.getElementById("envie"), m = document.getElementById("micro");
+  if (!Reco) { i.focus(); toast("Touchez le micro du clavier pour dicter."); return; }
+  if (reco) { reco.stop(); return; }
+  reco = new Reco(); reco.lang = "fr-FR"; reco.interimResults = true; reco.continuous = false;
+  const avant = i.value ? i.value.trim() + " " : "";
+  reco.onresult = ev => { i.value = avant + [...ev.results].map(r => r[0].transcript).join(""); proposerPlanete(); };
+  reco.onerror = ev => { if (ev.error === "not-allowed") toast("Autorisez le micro pour cette page."); };
+  reco.onend = () => { reco = null; m.classList.remove("ecoute"); i.placeholder = "Dictez une envie : « faire une vidéo du dernier safari »"; };
+  m.classList.add("ecoute"); i.placeholder = "Je vous écoute…"; reco.start(); });
 document.getElementById("dict").addEventListener("submit", async e => { e.preventDefault(); const i = document.getElementById("envie"); const v = i.value.trim(); if(!v) return;
-  try { const r = await sb.from("demandes").insert({texte:v.slice(0,500)}); if(r.error) throw r.error; i.value = ""; toast("Confié à vos IA."); charger(); } catch { toast("Impossible pour l'instant."); } });
+  if (reco) reco.stop();
+  try { const pl = planeteChoisie?.nom || null; const r = await sb.from("demandes").insert({ texte:v.slice(0,500), planete:pl }); if(r.error) throw r.error;
+    i.value = ""; planeteChoisie = null; document.getElementById("classement").hidden = true;
+    toast(pl ? `Confié à vos IA · ${pl}.` : "Confié à vos IA."); charger(); } catch { toast("Impossible pour l'instant."); } });
 // Ajouter ou retirer une planète.
 let couleurChoisie = null, aSupprimer = null;
 function contenu(nom){ const k = cleP(nom), de = x => cleP(x.planete) === k;
