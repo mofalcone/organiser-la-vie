@@ -56,6 +56,34 @@ footer{color:var(--mut);font-size:12px;display:flex;justify-content:space-betwee
 .sheet h3{margin:0;font-size:17px}.sheet .row{display:flex;flex-wrap:wrap;gap:8px}
 .sheet input{height:44px;border-radius:12px;border:1px solid var(--line2);background:#0F131C;color:var(--txt);padding:0 12px;font:inherit;font-size:15px;flex:1}
 details summary{cursor:pointer;color:var(--mut2);font-size:14px}
+/* Système solaire */
+.sys-wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;align-items:center}
+@media (max-width:880px){.sys-wrap{grid-template-columns:1fr}}
+.systeme{position:relative;width:min(100%,470px);aspect-ratio:1/1;margin:26px auto 46px;border-radius:50%;background:radial-gradient(circle at 50% 50%,rgba(245,181,68,.07),transparent 62%)}
+.orbite{position:absolute;inset:11%;border:1px dashed #2A3242;border-radius:50%}
+.soleil-c{position:absolute;left:50%;top:50%;width:var(--sun,92px);height:var(--sun,92px);margin:calc(var(--sun,92px) / -2) 0 0 calc(var(--sun,92px) / -2);border-radius:50%;border:none;background:radial-gradient(circle at 35% 32%,#FFF1C9,#FFC75A 45%,#E08A12);box-shadow:0 0 70px rgba(245,181,68,.45);color:#3A2606;font-weight:700;font-size:14px;z-index:2;animation:glow 4s ease-in-out infinite}
+.rot{position:absolute;inset:0;animation:spin 360s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pla{position:absolute;left:50%;top:50%;width:0;height:0}
+.corps{position:absolute;left:0;top:0;transform:translate(-50%,-50%);animation:spin 360s linear infinite reverse}
+.corps-in{position:relative}
+.boule{position:relative;width:var(--s);height:var(--s);border-radius:50%;border:none;padding:0;transition:transform .2s,opacity .2s}
+.boule:hover{transform:scale(1.07)}
+.boule[aria-pressed=true]{outline:2px solid #fff;outline-offset:5px}
+.boule.terne{opacity:.4}
+.boule.panne::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--red);animation:pulse-r 1.8s ease-out infinite}
+@keyframes pulse-r{0%{opacity:1}100%{opacity:.25}}
+.nb{position:absolute;top:-5px;right:-7px;min-width:23px;height:23px;padding:0 6px;border-radius:12px;background:var(--gold);color:#1A1408;font-size:12px;font-weight:750;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px var(--bg)}
+.nom{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);font-size:12px;color:var(--mut2);white-space:nowrap;text-align:center;line-height:1.25;pointer-events:none}
+.compact .nom{font-size:10.5px}.compact .nom small{display:none}
+@media (max-width:600px){li{flex-wrap:wrap}li .t{flex:1 1 calc(100% - 24px)}li .pl{margin-left:21px}form.dict{flex-basis:100%;max-width:none}form.dict{min-width:0}form.dict input{min-width:0;width:0}form.dict .gold{padding:0 14px;white-space:nowrap}}
+.nom small{display:block;color:var(--mut);font-size:11px}
+.lunes{position:absolute;left:50%;top:50%;width:calc(var(--s) + 26px);height:calc(var(--s) + 26px);margin:calc((var(--s) + 26px) / -2) 0 0 calc((var(--s) + 26px) / -2);animation:spin 50s linear infinite;pointer-events:none}
+.lune{position:absolute;left:50%;top:0;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#C9D1DE;transform-origin:3px calc(var(--s) / 2 + 13px)}
+.systeme:hover .rot,.systeme:hover .corps,.systeme:hover .lunes{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.rot,.corps,.lunes,.soleil-c,.boule.panne::after{animation:none!important}}
+.aide{color:var(--mut);font-size:12.5px;text-align:center;margin-top:8px}
+#brief li .t b{font-weight:550}
 </style>
 </head>
 <body>
@@ -85,6 +113,18 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
   <p class="sub" id="resume"></p>
 </section>
 
+<div class="sys-wrap">
+  <div>
+    <div class="systeme" id="systeme" aria-label="Votre système solaire">
+      <div class="orbite" aria-hidden="true"></div>
+      <div class="rot" id="rot"></div>
+      <button class="soleil-c" id="soleil" aria-label="Tout afficher">Vous</button>
+    </div>
+    <div class="aide">Touchez une planète pour n'afficher qu'elle · le soleil pour tout revoir</div>
+  </div>
+  <section class="panel attn" id="brief" aria-label="L'essentiel aujourd'hui"><h2>L'essentiel aujourd'hui <small id="n-brief"></small></h2><ul id="brief-l"></ul></section>
+</div>
+
 <div class="chips" role="group" aria-label="Filtrer par planète" id="chips"></div>
 
 <div class="grid">
@@ -111,7 +151,7 @@ details summary{cursor:pointer;color:var(--mut2);font-size:14px}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "6";
+const VERSION = "7";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -178,7 +218,53 @@ function rendre(){
     const sous = x.statut==="en_cours" ? `${esc(x.ia||"Votre IA")} ${s[1]}${x.pris_le?" · pris en charge le "+esc(quand(x.pris_le)):""}` : x.statut==="a_valider" ? `${s[1]}${x.compte_rendu?" · "+esc(x.compte_rendu):""}` : s[1];
     return `<li><span class="dot ${s[2]}" style="background:${s[0]};margin-top:6px"></span><div class="t"><b>${esc(x.texte)}</b><span>${sous}</span></div>${pill(x.planete)}</li>`; }).join("") : `<div class="empty">Dictez une envie en haut de la page : vos IA la prendront en charge.</div>`;
   document.getElementById("maj").textContent = "Mis à jour à " + d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+  dessinerSysteme(); dessinerBrief();
 }
+// Système solaire : une seule orbite, taille de la planète = charge en cours, pastille dorée = ce qui vous attend, anneau rouge = automatisation en échec.
+const T0 = Date.now(), TOUR = 360, TOUR_LUNE = 50;
+function dessinerSysteme(){
+  const el = document.getElementById("systeme"), rot = document.getElementById("rot");
+  const noms = [...new Set([...PLANETES_STD, ...[...data.chantiers,...data.automatisations,...data.vous_attend].map(x=>x.planete).filter(Boolean)])];
+  const W = el.clientWidth, ech = Math.min(1, W / 470), compact = W < 420;
+  const R = W * (compact ? 0.35 : 0.39), t = (Date.now() - T0) / 1000;
+  el.classList.toggle("compact", compact); el.style.setProperty("--sun", Math.round(92 * ech) + "px");
+  el.querySelector(".orbite").style.inset = ((0.5 - R / W) * 100).toFixed(1) + "%";
+  const delai = `-${(t % TOUR).toFixed(2)}s`, delaiL = `-${(t % TOUR_LUNE).toFixed(2)}s`;
+  rot.style.animationDelay = delai;
+  document.getElementById("soleil").textContent = window.__prenom ? window.__prenom.split(/[-\s]/).map(x=>x[0]).join("").toUpperCase() : "Vous";
+  rot.innerHTML = noms.map((n, i) => {
+    const k = n.toLowerCase(), de = x => (x.planete||"").toLowerCase() === k;
+    const att = data.vous_attend.filter(de).length;
+    const cha = data.chantiers.filter(x => de(x) && x.statut !== "idee").length;
+    const aut = data.automatisations.filter(de);
+    const panne = aut.some(a => /· echec/.test(a.dernier_passage||""));
+    const s = Math.round(ech * Math.min(96, 44 + 8 * Math.sqrt(att * 2 + cha)));
+    const a = -90 + i * 360 / noms.length, [c, , clair] = coul(n);
+    const sous = [att ? `${att} vous attend${att>1?"ent":""}` : "", cha ? `${cha} chantier${cha>1?"s":""}` : "", aut.length ? `${aut.length} auto.` : ""].filter(Boolean).join(" · ") || "calme";
+    const lunes = Array.from({length: Math.min(cha, 8)}, (_, j) => `<span class="lune" style="transform:rotate(${Math.round(j*360/Math.min(cha,8))}deg)"></span>`).join("");
+    return `<div class="pla" style="transform:rotate(${a}deg) translateX(${R}px) rotate(${-a}deg)">
+      <div class="corps" style="--s:${s}px;animation-delay:${delai}"><div class="corps-in">
+        <button class="boule${panne?" panne":""}${filtre && filtre!==k?" terne":""}" data-planete="${esc(k)}" aria-pressed="${filtre===k}" aria-label="${esc(n)} : ${esc(sous)}${panne?", une automatisation en échec":""}"
+          style="background:radial-gradient(circle at 34% 30%,${clair},${c} 55%,${c}88 100%);box-shadow:0 0 ${Math.round(s/2.2)}px ${c}55">
+          ${att ? `<span class="nb">${att}</span>` : ""}<span class="lunes" style="animation-delay:${delaiL}">${lunes}</span></button>
+        <div class="nom">${esc(n)}<small>${esc(sous)}</small></div></div></div></div>`;
+  }).join("");
+}
+// Brief : pannes, échéances à 7 jours, résultats à relire.
+function dessinerBrief(){
+  const items = [];
+  for (const a of data.automatisations) if (/· echec/.test(a.dernier_passage||"")) { const qd = (a.dernier_passage||"").split(" · ")[0];
+    items.push({ o:-100, c:"var(--red)", t:`${a.titre} : en échec`, s:`Dernier passage le ${quand(qd)}`, p:a.planete }); }
+  for (const x of [...data.vous_attend, ...data.chantiers]) if (x.echeance && jours(x.echeance) <= 7)
+    items.push({ o:jours(x.echeance), c:"var(--gold)", t:x.titre, s:[x.projet, echeance(x.echeance)].filter(Boolean).join(" · "), p:x.planete });
+  for (const d of data.file_des_ia) if (d.statut === "a_valider") items.push({ o:50, c:"var(--green)", t:`À relire : ${d.texte}`, s:d.compte_rendu||"", p:d.planete });
+  items.sort((a,b) => a.o - b.o);
+  const vus = new Set(), l = items.filter(x => !vus.has(x.t) && vus.add(x.t)).slice(0, 5);
+  document.getElementById("n-brief").textContent = l.length || "";
+  document.getElementById("brief-l").innerHTML = l.length ? l.map(x => `<li><span class="dot" style="background:${x.c};margin-top:6px"></span><div class="t"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></div>${pill(x.p)}</li>`).join("")
+    : `<div class="empty">Rien d'urgent cette semaine. Gardez ce temps pour vous.</div>`;
+}
+window.addEventListener("resize", () => { if (data) dessinerSysteme(); });
 const PLANETES_STD = ["Pro clinique","Pro entrepreneur","Famille & maison","Patrimoine & admin","Infrastructure"];
 let cible = null;
 async function majProjet(champs, msg){ const r = await sb.from("projets").update({...champs, maj_le:new Date().toISOString()}).eq("id", cible); document.getElementById("sheet").hidden = true;
@@ -197,6 +283,8 @@ document.addEventListener("click", async e => {
   if (e.target.id==="sh-abandon"){ await majProjet({ statut:"abandonne" }, "Abandonné."); return; }
   if (e.target.id==="sh-annuler" || e.target.id==="sheet"){ document.getElementById("sheet").hidden = true; return; }
   const rp = e.target.closest("[data-reprendre]"); if (rp){ cible = rp.dataset.reprendre; await majProjet({ confie_a:null }, "Vous le reprenez."); return; }
+  const bp = e.target.closest("[data-planete]"); if (bp){ filtre = filtre === bp.dataset.planete ? null : bp.dataset.planete; rendre(); return; }
+  if (e.target.closest("#soleil")){ filtre = null; rendre(); return; }
   const c = e.target.closest(".chip"); if(c){ filtre = c.dataset.p || null; rendre(); return; }
   const b = e.target.closest("[data-fait]"); if(b){ b.disabled = true; try { const r = await sb.from("taches").update({statut:"fait", maj_le:new Date().toISOString()}).eq("id",b.dataset.fait); if(r.error) throw r.error; toast("Bien noté, c'est fait."); charger(); } catch { toast("Impossible pour l'instant."); b.disabled = false; } }
 });
