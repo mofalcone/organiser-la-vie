@@ -350,7 +350,7 @@ details[open] summary::before{content:"–"}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "28";
+const VERSION = "29";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -742,7 +742,7 @@ async function chargerEtapes(){ const id = projetOuvert.id;
   document.getElementById("et-n").textContent = vraies.length ? `· ${faites}/${vraies.length}` : "";
   const z = document.getElementById("et-prop"), d = (dm || [])[0];
   if (props.length) { z.hidden = false; z.innerHTML = `<span style="flex:1">Votre IA propose ${props.length} étape${props.length>1?"s":""}. Gardez celles qui vous conviennent.</span>${props.length>1?`<button class="mini" id="et-tout-garder">Tout garder</button>`:""}`; }
-  else if (d) { z.hidden = false; z.innerHTML = `<span style="flex:1">${d.statut==="en_cours"?"Votre IA prépare les étapes…":"Propositions demandées : la file des IA s'en charge dans les deux heures."}</span>${d.statut==="en_attente"?`<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" href="${lienPropositions(d.id)}">Maintenant</a>`:""}`; }
+  else if (d) { z.hidden = false; z.innerHTML = `<span style="flex:1">${d.statut==="en_cours"?"Votre IA prépare les étapes…":"Demandé. Les étapes proposées apparaîtront ici, et vous recevrez une notification."}</span>`; }
   else { z.hidden = true; z.innerHTML = ""; }
   let n = 0;
   document.getElementById("et-l").innerHTML = t.length ? t.map(x => { const fait = x.statut === "fait", prop = x.statut === "propose"; n++;
@@ -756,7 +756,7 @@ function lienPropositions(demId){ const p = projetOuvert;
   return "https://claude.ai/new?q=" + encodeURIComponent(`Prends en charge tout de suite la demande « ${DEM_PROP} » du projet « ${p.titre} » dans Organiser la vie : appelle prendre_demande (demande_id ${demId}), puis lire_projet (projet_id ${p.id})${p.conversation ? `, relis la discussion d'origine ${p.conversation} si tu y as accès` : ""}, propose les étapes avec proposer_etapes, et rends compte avec terminer_demande (a_valider=false).`); }
 async function demanderPropositions(){ const p = projetOuvert;
   const r = await sb.from("demandes").insert({ texte:`${DEM_PROP} du projet « ${p.titre} » (projet_id ${p.id}) : lire_projet, puis proposer_etapes.`.slice(0,500), planete:p.planete, projet_id:p.id }).select("id").single();
-  if (r.error) { toast("Impossible pour l'instant."); return; } toast("Demandé. Touchez « Maintenant » pour l'avoir tout de suite."); chargerEtapes(); charger(); }
+  if (r.error) { toast("Impossible pour l'instant."); return; } toast("Demandé : les étapes arriveront dans cette fiche."); chargerEtapes(); charger(); }
 // La première étape non faite devient la prochaine étape du projet.
 async function majProchaine(){ const p = projetOuvert; if (!p) return;
   const { data:l } = await sb.from("taches").select("titre,statut").eq("projet_id", p.id).in("statut", ["a_faire","en_cours","vous_attend"]).order("ordre", { nullsFirst:false }).order("cree_le").limit(1);
