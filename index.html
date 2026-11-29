@@ -213,6 +213,9 @@ details[open] summary::before{content:"–"}
 .sheet.glisse{transition:none!important}
 .sheet.retour{transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .sheet-bg.ferme{transition:opacity .2s;opacity:0}
+li.ouvrable{cursor:pointer}li.ouvrable .chev{color:var(--mut);font-size:22px;line-height:1;flex:none;align-self:center}
+.toast{pointer-events:none;display:flex;gap:14px;align-items:center}.toast.on{pointer-events:auto}
+.toast button{background:none;border:0;color:var(--gold);font:inherit;font-weight:600;padding:4px 2px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -343,6 +346,10 @@ details[open] summary::before{content:"–"}
   <div class="row"><button class="mini" data-tri="passer" style="height:40px">Plus tard</button><button class="mini" id="tri-fermer" style="height:40px;margin-left:auto">Fermer</button></div>
   <div class="sub" style="margin:0;font-size:12px">« Réveiller » en fait un chantier actif. « Garder en sommeil » la laisse de côté 60 jours avant de vous la reproposer.</div>
 </div></div>
+<div class="sheet-bg" id="sheet-t" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="t-titre">
+  <h3 id="t-titre"></h3><div class="sub" id="t-etat" style="margin:0;font-size:14px"></div>
+  <div class="row"><button class="mini" id="t-fait" style="height:44px;border-color:var(--green);color:var(--green)">✓ C'est fait</button><button class="mini" id="t-fermer" style="height:44px;margin-left:auto">Fermer</button></div>
+</div></div>
 <div class="sheet-bg" id="sheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t">
   <h3 id="sh-t">Reclasser</h3><div class="sub" id="sh-nom" style="margin:0;font-size:14px"></div>
   <div><div class="sub" style="margin:0 0 6px;font-size:13px">Changer de planète</div><div class="row" id="sh-pl"></div></div>
@@ -354,7 +361,7 @@ details[open] summary::before{content:"–"}
 <script src="config.js"></script>
 <script>
 // Mise à jour automatique : si une version plus récente est en ligne, on recharge sans le cache.
-const VERSION = "31";
+const VERSION = "32";
 fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(v => { if (v.version !== VERSION) location.replace(location.pathname + "?v=" + v.version); }).catch(() => {});
 const sb = supabase.createClient(OLV.url, OLV.key, { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } });
 const COUL = {"pro clinique":["#7FB2FF","#172338","#A9CBFF"],"pro entrepreneur":["#B79CFF","#221D33","#CDBDFF"],"famille & maison":["#FF9F7A","#2E1D17","#FFB89C"],"patrimoine & admin":["#E8D27A","#2A2614","#EEDD99"],"infrastructure":["#7FD6C8","#14282A","#9FE6DA"]};
@@ -373,7 +380,16 @@ function quand(iso){ if(!iso) return ""; const m = String(iso).match(/^(\d{4})-(
 function jours(iso){ const d = new Date(String(iso).slice(0,10)+"T12:00"); return Math.round((d - new Date(new Date().toDateString()+" 12:00"))/864e5); }
 function echeance(iso){ if(!iso) return ""; const n = jours(iso); if(n<0) return `échue depuis ${-n} j`; if(n===0) return "aujourd'hui"; if(n===1) return "demain"; return `dans ${n} j · ${quand(iso)}`; }
 let data = null, filtre = null;
-const toast = m => { const t = document.getElementById("toast"); t.textContent = m; t.classList.add("on"); setTimeout(()=>t.classList.remove("on"), 2200); };
+let toastMinuteur = null;
+const toast = (m, annuler) => { const t = document.getElementById("toast"); clearTimeout(toastMinuteur); t.textContent = m;
+  if (annuler) { const b = document.createElement("button"); b.textContent = "Annuler"; b.onclick = async () => { t.classList.remove("on"); await annuler(); }; t.appendChild(b); }
+  t.classList.add("on"); toastMinuteur = setTimeout(()=>t.classList.remove("on"), annuler ? 6000 : 2200); };
+// Remettre en place un élément terminé ou abandonné par erreur (statut d'avant, gardé par la base).
+async function remettre(type, id){ const table = type === "projet" ? "projets" : "taches";
+  const { data:x } = await sb.from(table).select("statut_avant" + (type === "projet" ? ",famille" : ",projet_id")).eq("id", id).maybeSingle();
+  const st = x?.statut_avant || (type === "projet" ? (x?.famille === "automatisation" ? "en_service" : "chantier") : (x?.projet_id ? "a_faire" : "vous_attend"));
+  const r = await sb.from(table).update({ statut:st, maj_le:new Date().toISOString() }).eq("id", id);
+  if (r.error) toast("Impossible pour l'instant."); else { toast("Remis en place."); await charger(); if (projetOuvert && !document.getElementById("sheet-pr").hidden) chargerEtapes(); } }
 async function tour(){
   const depuis = new Date(Date.now() - 90*864e5).toISOString();
   const [c,a,t,f,g,pz,ac,tf,cm] = await Promise.all([
@@ -423,7 +439,7 @@ function rendre(){
     pl.map(p => `<button class="chip" aria-pressed="${filtre===p.toLowerCase()}" data-p="${esc(p.toLowerCase())}"><span class="dot" style="background:${coul(p)[0]}"></span>${esc(p)}</button>`).join("");
   // vous attend
   document.getElementById("n-attend").textContent = att.length || "";
-  document.getElementById("attend").innerHTML = att.length ? att.map(t => `<li><span class="dot" style="background:var(--gold);margin-top:6px"></span><div class="t"><b class="${t.projet_id?"ouvrir":""}" ${t.projet_id?`role="button" tabindex="0" data-ouvrir="${esc(t.projet_id)}"`:""}>${esc(t.titre)}</b><span>${esc([t.projet, echeance(t.echeance)].filter(Boolean).join(" · "))}</span></div>${pill(t.planete)}<button class="mini" data-fait="${esc(t.id)}">C'est fait</button>${t.projet_id ? `<button class="mini plus" aria-label="Reclasser" data-reclasser="${esc(t.projet_id)}">⋯</button>` : ""}</li>`).join("") : `<div class="empty">Rien pour l'instant. Profitez-en.</div>`;
+  document.getElementById("attend").innerHTML = att.length ? att.map(t => `<li class="ouvrable" role="button" tabindex="0" ${t.projet_id?`data-ouvrir="${esc(t.projet_id)}"`:`data-tache="${esc(t.id)}"`}><span class="dot" style="background:var(--gold);margin-top:6px"></span><div class="t"><b>${esc(t.titre)}</b><span>${esc([t.projet, echeance(t.echeance)].filter(Boolean).join(" · "))}</span></div>${pill(t.planete)}<span class="chev" aria-hidden="true">›</span></li>`).join("") : `<div class="empty">Rien pour l'instant. Profitez-en.</div>`;
   // automatisations
   document.getElementById("n-auto").textContent = aut.length ? `${aut.length}${pannes.length?` · ${pannes.length} en échec`:""}` : "";
   // Circuits (exécutions datées) puis services qui fonctionnent en continu (standard externalisé, serveurs…).
@@ -515,7 +531,7 @@ function nomsPlanetes(){ const vus = new Set(), l = [];
   for (const n of [...data.planetes.map(x=>x.nom), ...[...data.chantiers,...data.automatisations,...data.vous_attend].map(x=>x.planete).filter(Boolean)])
     { const k = cleP(n); if (!vus.has(k)) { vus.add(k); l.push(n); } }
   return l; }
-let cible = null;
+let cible = null, tacheOuverte = null;
 async function majProjet(champs, msg){ const r = await sb.from("projets").update({...champs, maj_le:new Date().toISOString()}).eq("id", cible); document.getElementById("sheet").hidden = true;
   if (r.error) toast("Impossible pour l'instant."); else { toast(msg); charger(); } }
 document.addEventListener("click", async e => {
@@ -529,8 +545,8 @@ document.addEventListener("click", async e => {
     await sb.from("taches").update({ planete:n }).eq("projet_id", cible);
     await majProjet({ planete:n, cle_planete:k }, "Déplacé dans " + n + "."); return; }
   if (idc==="sh-confier"){ const q = document.getElementById("sh-qui").value.trim(); if(!q) return; await majProjet({ confie_a:q }, "Confié à " + q + "."); return; }
-  if (idc==="sh-fini"){ await majProjet({ statut:"accompli" }, "Bravo, c'est terminé : direction « Accompli » ★"); return; }
-  if (idc==="sh-abandon"){ await majProjet({ statut:"abandonne" }, "Abandonné."); return; }
+  if (idc==="sh-fini"){ const id = cible; await majProjet({ statut:"accompli" }, "Bravo, c'est terminé : direction « Accompli » ★"); toast("Terminé : direction « Accompli » ★", () => remettre("projet", id)); return; }
+  if (idc==="sh-abandon"){ const id = cible; await majProjet({ statut:"abandonne" }, "Abandonné."); toast("Abandonné.", () => remettre("projet", id)); return; }
   if (idc==="sh-annuler" || idc==="sheet"){ document.getElementById("sheet").hidden = true; return; }
   const ad = e.target.closest("[data-abandon-dem]"); if (ad){ ad.disabled = true; const r = await sb.from("demandes").update({ statut:"abandonne", maj_le:new Date().toISOString() }).eq("id", ad.dataset.abandonDem).eq("statut","en_attente");
     if (r.error) { toast("Impossible pour l'instant."); ad.disabled = false; } else { toast("Demande abandonnée."); charger(); } return; }
@@ -543,6 +559,14 @@ document.addEventListener("click", async e => {
   if (idc==="pr-lien-ok"){ await enregistrerConversation(); return; }
   if (idc==="pr-lien-changer"){ projetOuvert.conversation = null; dessinerConversation(); return; }
   if (idc==="pr-ia"){ await faireAvancer(); return; }
+  const tc = e.target.closest("[data-tache]"); if (tc){ const t = data.vous_attend.find(x => x.id === tc.dataset.tache); if (!t) return; tacheOuverte = t;
+    document.getElementById("t-titre").textContent = t.titre; document.getElementById("t-etat").textContent = [t.planete, t.echeance ? echeance(t.echeance) : ""].filter(Boolean).join(" · ");
+    document.getElementById("sheet-t").hidden = false; return; }
+  if (idc==="t-fermer" || idc==="sheet-t"){ document.getElementById("sheet-t").hidden = true; return; }
+  if (idc==="t-fait"){ const t = tacheOuverte; document.getElementById("sheet-t").hidden = true;
+    const r = await sb.from("taches").update({ statut:"fait", maj_le:new Date().toISOString() }).eq("id", t.id);
+    if (r.error) toast("Impossible pour l'instant."); else { toast("Bien noté, c'est fait.", () => remettre("tache", t.id)); charger(); } return; }
+  const ro = e.target.closest("[data-remettre]"); if (ro){ ro.disabled = true; const [ty, id] = ro.dataset.remettre.split(":"); await remettre(ty, id); return; }
   if (idc==="et-proposer"){ e.preventDefault(); await demanderPropositions(); return; }
   const gd = e.target.closest("[data-garder]"); if (gd){ gd.disabled = true; await sb.from("taches").update({ statut:"a_faire", maj_le:new Date().toISOString() }).eq("id", gd.dataset.garder); await chargerEtapes(); await majProchaine(); return; }
   const rt2 = e.target.closest("[data-retirer]"); if (rt2){ rt2.disabled = true; await sb.from("taches").delete().eq("id", rt2.dataset.retirer).eq("statut","propose"); chargerEtapes(); return; }
@@ -554,7 +578,7 @@ document.addEventListener("click", async e => {
     const r = await sb.from("taches").insert({ titre:t, projet_id:projetOuvert.id, planete:projetOuvert.planete, statut:"a_faire" }); if (r.error) { toast("Impossible pour l'instant."); return; }
     document.getElementById("et-titre").value = ""; chargerEtapes(); majProchaine(); return; }
   const ce = e.target.closest("[data-etape]"); if (ce){ const fait = ce.dataset.fait === "1";
-    await sb.from("taches").update({ statut: fait ? "a_faire" : "fait", maj_le:new Date().toISOString() }).eq("id", ce.dataset.etape); chargerEtapes(); await majProchaine(); charger(); return; }
+    const idE = ce.dataset.etape; await sb.from("taches").update({ statut: fait ? "a_faire" : "fait", maj_le:new Date().toISOString() }).eq("id", idE); chargerEtapes(); await majProchaine(); charger(); if (!fait) toast("Étape faite.", () => remettre("tache", idE)); return; }
   const ia = e.target.closest("[data-etape-ia]"); if (ia){ const t = ia.dataset.etapeIa;
     const r = await sb.from("demandes").insert({ texte:`Faire avancer « ${projetOuvert.titre} » : ${t}${projetOuvert.conversation ? " (discussion d'origine : " + projetOuvert.conversation + ")" : ""}`.slice(0,500), planete:projetOuvert.planete, projet_id:projetOuvert.id });
     toast(r.error ? "Impossible pour l'instant." : "Étape confiée à votre IA."); if (!r.error) charger(); return; }
@@ -705,9 +729,13 @@ function dessinerAccompli(f){
   const visibles = accompliOuvert ? l.length : 6; let n = 0;
   const corps = Object.entries(groupes).map(([k, xs]) => { const items = xs.filter(() => n++ < visibles); if (!items.length) return "";
     return `<div class="sub" style="margin:14px 0 0;font-size:14px;font-weight:600;color:var(--mut2)">${esc(nomMois(k).charAt(0).toUpperCase()+nomMois(k).slice(1))}</div><ul style="margin-top:8px">${items.map(x =>
-      `<li><span style="color:var(--gold);flex:none">${x.type==="projet"?"★":"✓"}</span><div class="t"><b>${esc(x.titre)}</b><span>${esc([x.sous, x.type==="projet" ? (x.famille==="automatisation" ? "circuit terminé" : "projet terminé") : "", x.maj_le ? quand(parisIso(x.maj_le)).replace(/ à .*/,"") : ""].filter(Boolean).join(" · "))}</span></div>${pill(x.planete)}</li>`).join("")}</ul>`; }).join("");
+      `<li><span style="color:var(--gold);flex:none">${x.type==="projet"?"★":"✓"}</span><div class="t"><b>${esc(x.titre)}</b><span>${esc([x.sous, x.type==="projet" ? (x.famille==="automatisation" ? "circuit terminé" : "projet terminé") : "", x.maj_le ? quand(parisIso(x.maj_le)).replace(/ à .*/,"") : ""].filter(Boolean).join(" · "))}</span></div>${pill(x.planete)}<button class="mini plus" style="height:32px" title="Remettre en cours" aria-label="Remettre en cours : ${esc(x.titre)}" data-remettre="${x.type}:${esc(x.id)}">↺</button></li>`).join("")}</ul>`; }).join("");
   z.innerHTML = `<h2 style="color:var(--gold)">Accompli <small>${ceMois ? `${ceMois} ce mois-ci · ` : ""}${l.length} en tout</small></h2>${corps}`
-    + (l.length > 6 ? `<button class="mini" id="acc-plus" style="margin-top:14px">${accompliOuvert ? "Réduire" : `Tout voir (${l.length})`}</button>` : ""); }
+    + (l.length > 6 ? `<button class="mini" id="acc-plus" style="margin-top:14px">${accompliOuvert ? "Réduire" : `Tout voir (${l.length})`}</button>` : "")
+    + `<details id="abandons-d" style="margin-top:14px"><summary>Abandonnés ces 30 derniers jours</summary><ul id="abandons-l" style="margin-top:8px"></ul></details>`; }
+document.addEventListener("toggle", async e => { if (e.target.id !== "abandons-d" || !e.target.open) return;
+  const { data:l } = await sb.from("projets").select("id,titre,planete,maj_le").eq("statut","abandonne").gte("maj_le", new Date(Date.now()-30*864e5).toISOString()).order("maj_le",{ascending:false}).limit(60);
+  document.getElementById("abandons-l").innerHTML = (l||[]).length ? l.map(x => `<li><span style="color:var(--mut);flex:none">✕</span><div class="t"><b>${esc(x.titre)}</b><span>${esc(quand(parisIso(x.maj_le)).replace(/ à .*/,""))}</span></div>${pill(x.planete)}<button class="mini plus" style="height:32px" title="Remettre en cours" aria-label="Remettre en cours : ${esc(x.titre)}" data-remettre="projet:${esc(x.id)}">↺</button></li>`).join("") : `<div class="empty" style="margin:0">Aucun abandon récent.</div>`; }, true);
 document.addEventListener("click", e => { if (e.target.id === "acc-plus") { accompliOuvert = !accompliOuvert; dessinerAccompli(x => !filtre || (x.planete||"").toLowerCase() === filtre); } });
 // Équipe d'un projet : liens directs mail, SMS, WhatsApp, appel, FaceTime.
 let connus = [];
@@ -837,7 +865,7 @@ function montrerVue(n, defiler = true){ if (!VUES.includes(n)) n = "aujourdhui";
 document.querySelector(".onglets").addEventListener("click", e => { const b = e.target.closest("button[data-vue]"); if (b) montrerVue(b.dataset.vue); });
 document.getElementById("fab").addEventListener("click", () => { document.getElementById("sheet-dict").hidden = false; proposerPlanete(); setTimeout(() => document.getElementById("envie").focus(), 60); });
 document.getElementById("sheet-dict").addEventListener("click", e => { if (e.target.id === "sheet-dict") { if (reco) reco.stop(); e.currentTarget.hidden = true; } });
-document.addEventListener("keydown", e => { if (e.key !== "Escape") return; for (const id of ["sheet-dict","sheet-pr","sheet-pl","sheet-tri","sheet"]) { const z = document.getElementById(id); if (z && !z.hidden) { z.hidden = true; break; } } });
+document.addEventListener("keydown", e => { if (e.key !== "Escape") return; for (const id of ["sheet-dict","sheet-t","sheet-pr","sheet-pl","sheet-tri","sheet"]) { const z = document.getElementById(id); if (z && !z.hidden) { z.hidden = true; break; } } });
 montrerVue(VUES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "aujourdhui", false);
 let timer = null;
 async function demarrer(){
